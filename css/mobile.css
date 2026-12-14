@@ -10,3 +10,7 @@ body{overscroll-behavior:none}
 #cp input,#cp textarea,#au,#ap{font-size:16px!important}
 .cnote{width:150px;font-size:13px}
 .cnote.open{width:210px}
+/* Safari: stop the browser from ever zooming or panning the page itself; only the board handles gestures */
+html,body{touch-action:none;-webkit-text-size-adjust:100%}
+#cl{touch-action:pan-y}
+@supports (height:100dvh){html,body{height:100dvh}}
