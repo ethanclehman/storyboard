@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storyboard Table</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/mobile.css">
+</head>
+<body class="ro">
+<div id="tb">
+  <a id="pj" class="btn" href="projects.html" hidden>‹ Projects</a>
+  <b id="mtitle"></b>
+  <div id="rt">
+    <button id="cmode">💬 Comment</button>
+    <button id="cbtn">Comments</button>
+    <button id="exp" hidden>Export</button>
+    <button id="li" hidden>Log in</button>
+  </div>
+</div>
+<div id="vp"><div id="world"></div><div id="msg"></div></div>
+<div id="zc"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zf" aria-label="Fit board">Fit</button></div>
+
+<aside id="cp" hidden>
+  <header><b>Comments</b><button id="cx" aria-label="Close">✕</button></header>
+  <div id="cl"></div>
+  <div id="cnote" role="status"></div>
+  <form id="cf">
+    <input id="cn" maxlength="30" placeholder="Your name" autocomplete="nickname">
+    <textarea id="cb" maxlength="1000" rows="3" placeholder="Add a comment"></textarea>
+    <button class="pri" type="submit">Post</button>
+  </form>
+</aside>
+
+<div id="auth" hidden>
+  <form id="af">
+    <h2>Storyboard Table</h2>
+    <input id="au" autocomplete="username" placeholder="Username" maxlength="24" autocapitalize="none" spellcheck="false">
+    <input id="ap" type="password" autocomplete="current-password" placeholder="Password">
+    <div id="ae" role="alert"></div>
+    <div class="row"><button type="submit" class="pri">Log in</button><button type="button" id="asu">Create account</button></div>
+    <button type="button" id="ax" class="lnk" hidden>Close</button>
+  </form>
+</div>
+<script type="module" src="js/mobile.js"></script>
+</body>
+</html>

@@ -7,15 +7,21 @@ Static site (no build step). Hosts for free on GitHub Pages.
 ## Structure
 
 ```
-index.html          page shell (toolbar, login, comments, share)
+index.html          desktop editor (phones are auto-sent to mobile.html; add ?desktop to stay)
+mobile.html         touch viewer + commenter (pinch zoom, tap to comment)
+projects.html       your projects: open, rename, duplicate, export, delete, import
 css/app.css         all styles
 js/config.js        your Supabase URL + anon key  <-- edit this
 js/consts.js        backgrounds, colors, helpers
 js/supa.js          Supabase client, auth, stories, comments
 js/auth.js          login / create account dialog
 js/comments.js      comments panel
+js/io.js            export / import (.storyboard.json, validated on import)
+js/mobile.js        mobile board
+js/projects.js      projects page
 js/app.js           the editor (canvas, cards, marks, drawing, undo, saving)
 supabase/schema.sql database tables + security rules
+supabase/migration_comment_notes.sql  run once if you already have a database
 ```
 
 ## Setup
@@ -35,7 +41,17 @@ supabase/schema.sql database tables + security rules
    ```
    Then on GitHub: Settings > Pages > Deploy from branch > `main` / root.
 
+## Upgrading an existing database
+
+Run `supabase/migration_comment_notes.sql` once (adds the columns that pin comments to the board or a card).
+
 ## Sharing and comments
+
+Comments are small yellow notes. Click/tap an object or empty spot, write, Post. Notes stuck to a scene or marker move with it. First-time visitors get an “invited to comment” popup.
+
+Export/Import: Export downloads a `.storyboard.json` (comments are not included). Import is in the editor and on the projects page and always creates new projects.
+
+(Original notes follow.)
 
 Open a story, click **Share**, tick *Anyone with the link can view and comment*, and copy the link (`?v=<story id>`). Visitors get a read-only board plus a Comments panel. Logged-in users comment under their username; guests type a name and are labelled "(guest)". You can delete any comment on your stories.
 
