@@ -6,15 +6,18 @@ import { exportStory } from './io.js';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
-let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [];
+let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], raf = 0, grid = true;
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
-function view() {
-  const z = S.z; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`;
-  vp.style.backgroundPosition = `${S.px}px ${S.py}px`; vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
+// full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
+function view(full = true) {
+  const z = S.z; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`; world.style.setProperty('--inv', 1 / z); // keeps comment notes a constant, readable size
+  vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
+  if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
+const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
-  const t = T[S.bg]; vp.style.backgroundColor = t[2];
+  const t = T[S.bg]; vp.style.backgroundColor = t[2]; grid = t[1] === 'g';
   if (t[1] === 'g') { const a = t[3], b = t[4]; vp.style.backgroundImage = `linear-gradient(${a} 1px,transparent 1px),linear-gradient(90deg,${a} 1px,transparent 1px),linear-gradient(${b} 1px,transparent 1px),linear-gradient(90deg,${b} 1px,transparent 1px)`; bgS = [32, 32, 160, 160]; }
   else { vp.style.backgroundImage = t[3].map(nz).join(','); bgS = t[3].map(a => a[6]); }
 }
@@ -61,8 +64,8 @@ const ctr = () => { const a = pts(); return [a.reduce((s, p) => s + p[0], 0) / a
 const dist = () => { const a = pts(); return a.length > 1 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 1; };
 const base = () => { g = { c: ctr(), d: dist(), px: S.px, py: S.py, z: S.z, m: false }; };
 vp.addEventListener('pointerdown', e => {
-  if (!S || e.target.closest('.cnote,#cc')) return;
-  vp.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); base();
+  if (!S || (!P.size && e.target.closest('.cnote,#cc'))) return; // a lone press on a note belongs to the note
+  vp.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); base(); world.classList.add('gest');
 });
 vp.addEventListener('pointermove', e => {
   if (!P.has(e.pointerId)) return; P.set(e.pointerId, [e.clientX, e.clientY]);
@@ -70,11 +73,11 @@ vp.addEventListener('pointermove', e => {
   if (P.size === 1 && !g.m) { if (Math.hypot(cx - g.c[0], cy - g.c[1]) < 6) return; g.m = true; } // small jitter stays a tap
   const R = vp.getBoundingClientRect(), z = Math.max(MINZ, Math.min(MAXZ, g.z * (P.size > 1 ? dist() / g.d : 1))),
     wx = (g.c[0] - R.left - g.px) / g.z, wy = (g.c[1] - R.top - g.py) / g.z;
-  S.z = z; S.px = cx - R.left - wx * z; S.py = cy - R.top - wy * z; view();
+  S.z = z; S.px = cx - R.left - wx * z; S.py = cy - R.top - wy * z; sched();
 });
-const up = e => { if (P.delete(e.pointerId) && P.size) base(); };
+const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) base(); else { world.classList.remove('gest'); view(true); } };
 vp.addEventListener('pointerup', up); vp.addEventListener('pointercancel', up);
-document.addEventListener('gesturestart', e => e.preventDefault());
+['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 
 function zoomAt(f, cx, cy) {
   const R = vp.getBoundingClientRect(), mx = cx - R.left, my = cy - R.top, n = Math.max(MINZ, Math.min(MAXZ, S.z * f)), k = n / S.z;
@@ -89,7 +92,7 @@ let tp = null;
 vp.addEventListener('pointerdown', e => { tp = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now(), el: e.target.closest('.card') } : null; }, true);
 vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
-  if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 500 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
+  if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const c = D(s.el.dataset.id); if (c && c.type !== 'sketch') { c.open = !c.open; build(c); links(); }
 }, true);
 
@@ -111,7 +114,7 @@ async function boot() {
   $('#pj').hidden = !me; $('#li').hidden = !!me;
   $('#li').onclick = () => showAuth(() => location.reload(), true);
   $('#exp').onclick = () => exportStory(meta.name, S);
-  C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public),
+  C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public), hold: true,
     invited: () => !(me && meta && meta.owner === me.id), vp, world, view: () => S, pos: i => { const c = D(i); return c ? [c.x, c.y] : null; } });
   try { await open(id); } catch (e) { msg(db.nice(e)); }
 }
