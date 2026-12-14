@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Projects · Storyboard Table</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/projects.css">
+</head>
+<body class="pj">
+<div id="tb">
+  <b id="ttl">Projects</b>
+  <input id="q" type="search" placeholder="Search projects" aria-label="Search projects">
+  <button id="new" class="add">+ New project</button>
+  <button id="imp">Import</button>
+  <button id="expall">Export all</button>
+  <div id="rt"><span id="who"></span><button id="lo" hidden>Log out</button></div>
+</div>
+<main id="pgw">
+  <div id="pe" role="alert"></div>
+  <div id="pg"></div>
+</main>
+<div id="auth" hidden>
+  <form id="af">
+    <h2>Storyboard Table</h2>
+    <input id="au" autocomplete="username" placeholder="Username" maxlength="24" autocapitalize="none" spellcheck="false">
+    <input id="ap" type="password" autocomplete="current-password" placeholder="Password">
+    <div id="ae" role="alert"></div>
+    <div class="row"><button type="submit" class="pri">Log in</button><button type="button" id="asu">Create account</button></div>
+    <button type="button" id="ax" class="lnk" hidden>Close</button>
+  </form>
+</div>
+<script type="module" src="js/projects.js"></script>
+</body>
+</html>
