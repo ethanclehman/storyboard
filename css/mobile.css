@@ -14,3 +14,4 @@ body{overscroll-behavior:none}
 html,body{touch-action:none;-webkit-text-size-adjust:100%}
 #cl{touch-action:pan-y}
 @supports (height:100dvh){html,body{height:100dvh}}
+#world.gest{will-change:transform}
