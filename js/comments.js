@@ -1,4 +1,4 @@
-import { listComments, addComment, deleteComment, nice } from './supa.js';
+import { listComments, addComment, deleteComment, ownerName, nice } from './supa.js';
 import { mk } from './consts.js';
 
 const $ = s => document.querySelector(s), touch = matchMedia('(pointer:coarse)').matches;
@@ -62,16 +62,17 @@ export function initComments(ctx) {
     if (first) { first = false; if (mb) mb.hidden = useHold(); if (ctx.invited()) { if (!useHold()) setMode(true); invite(); } }
   }
 
-  /* “You’ve been invited to comment” popup, once per story per device */
-  function invite() {
-    const k = 'sb:inv:' + ctx.sid();
+  /* “You’ve been invited to comment on X by Y!” popup, once per story per device */
+  async function invite() {
+    const sid = ctx.sid(), k = 'sb:inv:' + sid;
     try { if (localStorage.getItem(k)) return; } catch (e) { /* ignore */ }
-    const o = mk('div'), b = mk('div', 'ib'), ol = mk('ol'), go = mk('button', 'pri', 'Start commenting'); o.id = 'inv';
-    (useHold()
-      ? ['Drag to move around, pinch with two fingers to zoom.', 'Press and hold a scene, song, sketch or marker — or any empty spot. It pops up and an “Add comment” button appears.', 'Tap “Add comment”, type your note and press Post.', 'Your note shows up as a small yellow note right there. Tap a note to read it in full.']
-      : ['Drag to move around, scroll to zoom.', 'Click a scene, song, sketch or marker — or any empty spot on the board.', 'Type your note and press Post. It appears as a small yellow note right where you clicked.', 'Click a yellow note to read it in full. “Comments” lists them all.']
-    ).forEach(t => ol.appendChild(mk('li', 0, t)));
-    b.append(mk('h2', 0, 'You’ve been invited to comment'), mk('p', 0, 'This storyboard was shared with you. Look around and leave feedback — no account needed.'), ol, go);
+    let by = ''; try { by = (await ownerName(sid)) || ''; } catch (e) { /* popup still works without it */ }
+    if (sid !== ctx.sid()) return;
+    const title = ((ctx.title && ctx.title()) || ($('#name') && $('#name').value) || '').trim();
+    const o = mk('div'), b = mk('div', 'ib'), go = mk('button', 'pri', 'Start commenting'); o.id = 'inv';
+    b.append(
+      mk('h2', 0, 'You’ve been invited to comment' + (title ? ' on ' + title : '') + (by ? ' by ' + by : '') + '!'),
+      mk('p', 0, (useHold() ? 'Hold down to comment.' : 'Click to comment.') + ' Any feedback is appreciated.'), go);
     go.onclick = () => { try { localStorage.setItem(k, '1'); } catch (e) { /* ignore */ } o.remove(); };
     o.appendChild(b); document.body.appendChild(o);
   }

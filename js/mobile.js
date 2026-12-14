@@ -5,13 +5,13 @@ import { initComments } from './comments.js';
 import { exportStory } from './io.js';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
-const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
+const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 4;
 let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], raf = 0, grid = true;
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
 function view(full = true) {
-  const z = S.z; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`; world.style.setProperty('--inv', 1 / z); // keeps comment notes a constant, readable size
+  const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; world.style.setProperty('--inv', 1 / z); // keeps comment notes a constant, readable size
   vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
   if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
@@ -65,7 +65,9 @@ const dist = () => { const a = pts(); return a.length > 1 ? Math.hypot(a[0][0] -
 const base = () => { g = { c: ctr(), d: dist(), px: S.px, py: S.py, z: S.z, m: false }; };
 vp.addEventListener('pointerdown', e => {
   if (!S || (!P.size && e.target.closest('.cnote,#cc'))) return; // a lone press on a note belongs to the note
-  vp.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); base(); world.classList.add('gest');
+  if (e.isPrimary) P.clear(); // a new first finger means anything still in the map is stale
+  try { vp.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+  P.set(e.pointerId, [e.clientX, e.clientY]); base();
 });
 vp.addEventListener('pointermove', e => {
   if (!P.has(e.pointerId)) return; P.set(e.pointerId, [e.clientX, e.clientY]);
@@ -75,8 +77,10 @@ vp.addEventListener('pointermove', e => {
     wx = (g.c[0] - R.left - g.px) / g.z, wy = (g.c[1] - R.top - g.py) / g.z;
   S.z = z; S.px = cx - R.left - wx * z; S.py = cy - R.top - wy * z; sched();
 });
-const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) base(); else { world.classList.remove('gest'); view(true); } };
-vp.addEventListener('pointerup', up); vp.addEventListener('pointercancel', up);
+const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) base(); else view(true); };
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => vp.addEventListener(n, up));
+// Safari sometimes never sends pointerup; when the OS reports no fingers down, drop stale pointers
+['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (!e.touches.length && P.size) { P.clear(); view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 
 function zoomAt(f, cx, cy) {
@@ -114,7 +118,7 @@ async function boot() {
   $('#pj').hidden = !me; $('#li').hidden = !!me;
   $('#li').onclick = () => showAuth(() => location.reload(), true);
   $('#exp').onclick = () => exportStory(meta.name, S);
-  C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public), hold: true,
+  C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public), hold: true, title: () => (meta && meta.name) || '',
     invited: () => !(me && meta && meta.owner === me.id), vp, world, view: () => S, pos: i => { const c = D(i); return c ? [c.x, c.y] : null; } });
   try { await open(id); } catch (e) { msg(db.nice(e)); }
 }
