@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storyboard Table</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="tb">
+  <select id="stories" class="eo" aria-label="Story"></select>
+  <input id="name" aria-label="Story name" readonly>
+  <button id="new" class="eo">+ New</button><button id="delS" class="eo">Delete</button>
+  <span class="sep eo"></span>
+  <button class="add eo" data-add="scene">+ Scene</button>
+  <button class="add eo" data-add="song">+ Song</button>
+  <button class="add eo" data-add="sketch">+ Sketch</button>
+  <button class="add eo" data-add="mark">+ Mark</button>
+  <span class="sep eo"></span>
+  <button id="un" class="eo" aria-label="Undo">↶</button><button id="re" class="eo" aria-label="Redo">↷</button>
+  <span class="sep"></span>
+  <button id="zo" aria-label="Zoom out">−</button><button id="zp" aria-label="Reset zoom">100%</button><button id="zi" aria-label="Zoom in">+</button>
+  <select id="theme" class="eo" aria-label="Background"></select>
+  <div id="rt">
+    <button id="cbtn">Comments</button>
+    <button id="shr" class="eo">Share</button>
+    <a id="home" class="btn" href="./" hidden>Open editor</a>
+    <span id="who"></span>
+    <button id="lo" hidden>Log out</button>
+    <button id="li" hidden>Log in</button>
+    <span id="stat" title="Saved"></span>
+  </div>
+</div>
+<div id="vp"><div id="world"></div><div id="msg"></div></div>
+<div id="cm"></div>
+
+<div id="sh" hidden>
+  <label><input type="checkbox" id="pub"> Anyone with the link can view and comment</label>
+  <div class="row"><input id="lnk" readonly><button id="cpy">Copy</button></div>
+</div>
+
+<aside id="cp" hidden>
+  <header><b>Comments</b><button id="cx" aria-label="Close">✕</button></header>
+  <div id="cl"></div>
+  <div id="cnote" role="status"></div>
+  <form id="cf">
+    <input id="cn" maxlength="30" placeholder="Your name" autocomplete="nickname">
+    <textarea id="cb" maxlength="1000" rows="3" placeholder="Add a comment"></textarea>
+    <button class="pri" type="submit">Post</button>
+  </form>
+</aside>
+
+<div id="auth" hidden>
+  <form id="af">
+    <h2>Storyboard Table</h2>
+    <input id="au" autocomplete="username" placeholder="Username" maxlength="24" autocapitalize="none" spellcheck="false">
+    <input id="ap" type="password" autocomplete="current-password" placeholder="Password">
+    <div id="ae" role="alert"></div>
+    <div class="row"><button type="submit" class="pri">Log in</button><button type="button" id="asu">Create account</button></div>
+    <button type="button" id="ax" class="lnk" hidden>Close</button>
+  </form>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
