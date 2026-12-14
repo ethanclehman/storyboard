@@ -66,7 +66,9 @@ export function initComments(ctx) {
   async function invite() {
     const sid = ctx.sid(), k = 'sb:inv:' + sid;
     try { if (localStorage.getItem(k)) return; } catch (e) { /* ignore */ }
-    let by = ''; try { by = (await ownerName(sid)) || ''; } catch (e) { /* popup still works without it */ }
+    let by = ''; try { by = (await ownerName(sid)) || ''; } catch (e) { console.warn('story_owner lookup failed (run migration_owner_name.sql):', e); }
+    if (!by && ctx.by) by = ctx.by() || ''; // fallback: name stored in the story by its owner
+    by = by.charAt(0).toUpperCase() + by.slice(1);
     if (sid !== ctx.sid()) return;
     const title = ((ctx.title && ctx.title()) || ($('#name') && $('#name').value) || '').trim();
     const o = mk('div'), b = mk('div', 'ib'), go = mk('button', 'pri', 'Start commenting'); o.id = 'inv';

@@ -57,6 +57,7 @@ async function openStory(id) {
   S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
   resetHist(); nm.value = meta.name; $('#theme').value = S.bg; msg(''); bg(); render();
+  if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
   if (!RO) { fillSel(); try { localStorage.setItem('sb:last:' + me.id, id); } catch (e) { /* ignore */ } }
   if (C) C.reload();
   return true;
@@ -311,7 +312,7 @@ async function boot() {
   $('#who').textContent = me ? db.username(me) : '';
   $('#lo').hidden = !me || RO; $('#li').hidden = !!me || !RO; $('#home').hidden = !(me && RO);
   C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public),
-    invited: () => RO && !(me && meta && meta.owner === me.id), vp, world, view: () => S, pos: id => { const c = D(id); return c ? [c.x, c.y] : null; } });
+    invited: () => RO && !(me && meta && meta.owner === me.id), by: () => S && S.by, vp, world, view: () => S, pos: id => { const c = D(id); return c ? [c.x, c.y] : null; } });
   try {
     if (vid) { await openStory(vid); return; }
     if (!me) { showAuth(boot); return; }

@@ -5,8 +5,8 @@ import { initComments } from './comments.js';
 import { exportStory } from './io.js';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
-const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 4;
-let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], raf = 0, grid = true;
+const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
+let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], raf = 0, grid = true, bgImg = '';
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
@@ -14,13 +14,17 @@ const inv = () => { const l = world.querySelector('.cnl'); if (l) l.style.setPro
 function view(full = true) {
   const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; inv(); // keeps comment notes a constant, readable size
   vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
+  if (dbg) dbg.textContent = `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
   if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
+// add ?debug to the URL for a live z / x / y readout
+const dbg = /[?&]debug/.test(location.search) ? Object.assign(document.body.appendChild(document.createElement('div')), { style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#000a;color:#fff;font:11px monospace;padding:4px 6px;border-radius:6px;pointer-events:none' }) : null;
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
   const t = T[S.bg]; vp.style.backgroundColor = t[2]; grid = t[1] === 'g';
   if (t[1] === 'g') { const a = t[3], b = t[4]; vp.style.backgroundImage = `linear-gradient(${a} 1px,transparent 1px),linear-gradient(90deg,${a} 1px,transparent 1px),linear-gradient(${b} 1px,transparent 1px),linear-gradient(90deg,${b} 1px,transparent 1px)`; bgS = [32, 32, 160, 160]; }
   else { vp.style.backgroundImage = t[3].map(nz).join(','); bgS = t[3].map(a => a[6]); }
+  bgImg = vp.style.backgroundImage;
 }
 
 /* ---- read-only rendering ---- */
@@ -64,23 +68,25 @@ let g = null;
 const info = e => {
   const a = [...e.touches].filter(k => vp.contains(k.target)).slice(0, 2), n = a.length; // ignore fingers off the board, and a third finger or resting palm
   if (!n) return { n: 0, cx: 0, cy: 0, d: 1 };
-  return { n, cx: a.reduce((t, k) => t + k.clientX, 0) / n, cy: a.reduce((t, k) => t + k.clientY, 0) / n, d: n > 1 ? Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY) : 1 };
+  return { n, cx: a.reduce((t, k) => t + k.clientX, 0) / n, cy: a.reduce((t, k) => t + k.clientY, 0) / n, d: n > 1 ? Math.max(1, Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY)) : 1 };
 };
 const rebase = e => { const t = info(e); g = t.n ? { ...t, px: S.px, py: S.py, z: S.z, m: false, R: vp.getBoundingClientRect() } : null; };
 vp.addEventListener('touchstart', e => {
   if (!S) return;
   if (e.touches.length === 1 && e.target.closest('.cnote,#cc')) { g = null; return; } // a lone press on a note belongs to the note
+  world.classList.add('gest'); // lets Safari scale a cached bitmap instead of re-drawing every card each frame
   rebase(e); // any finger added or removed restarts the gesture from the current view, so nothing jumps
 }, { passive: true });
 vp.addEventListener('touchmove', e => {
-  if (!S || !g) return; e.preventDefault();
+  if (!S || !g) return; if (e.cancelable) e.preventDefault();
   const t = info(e); if (t.n !== g.n) return rebase(e);
   if (t.n === 1 && !g.m) { if (Math.hypot(t.cx - g.cx, t.cy - g.cy) < 6) return; g.m = true; } // small jitter stays a tap
+  if (!grid) vp.style.backgroundImage = 'none'; // textured boards re-render slowly while scaling; hidden until fingers lift
   const R = g.R, z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
     wx = (g.cx - R.left - g.px) / g.z, wy = (g.cy - R.top - g.py) / g.z;
   S.z = z; S.px = t.cx - R.left - wx * z; S.py = t.cy - R.top - wy * z; sched();
 }, { passive: false });
-['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; view(true); } }, { passive: true }));
+['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; world.classList.remove('gest'); if (!grid) vp.style.backgroundImage = bgImg; view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 
 function zoomAt(f, cx, cy) {
