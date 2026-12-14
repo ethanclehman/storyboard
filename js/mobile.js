@@ -57,30 +57,28 @@ function fit() {
   S.z = z; S.px = (R.width - (x1 - x0) * z) / 2 - x0 * z; S.py = (R.height - (y1 - y0) * z) / 2 - y0 * z; view();
 }
 
-/* ---- gestures: every pointer is tracked; the board point under the finger centre stays under it ---- */
-const P = new Map(); let g = null;
-const pts = () => [...P.values()];
-const ctr = () => { const a = pts(); return [a.reduce((s, p) => s + p[0], 0) / a.length, a.reduce((s, p) => s + p[1], 0) / a.length]; };
-const dist = () => { const a = pts(); return a.length > 1 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 1; };
-const base = () => { g = { c: ctr(), d: dist(), px: S.px, py: S.py, z: S.z, m: false }; };
-vp.addEventListener('pointerdown', e => {
-  if (!S || (!P.size && e.target.closest('.cnote,#cc'))) return; // a lone press on a note belongs to the note
-  if (e.isPrimary) P.clear(); // a new first finger means anything still in the map is stale
-  try { vp.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
-  P.set(e.pointerId, [e.clientX, e.clientY]); base();
-});
-vp.addEventListener('pointermove', e => {
-  if (!P.has(e.pointerId)) return; P.set(e.pointerId, [e.clientX, e.clientY]);
-  const [cx, cy] = ctr();
-  if (P.size === 1 && !g.m) { if (Math.hypot(cx - g.c[0], cy - g.c[1]) < 6) return; g.m = true; } // small jitter stays a tap
-  const R = vp.getBoundingClientRect(), z = Math.max(MINZ, Math.min(MAXZ, g.z * (P.size > 1 ? dist() / g.d : 1))),
-    wx = (g.c[0] - R.left - g.px) / g.z, wy = (g.c[1] - R.top - g.py) / g.z;
-  S.z = z; S.px = cx - R.left - wx * z; S.py = cy - R.top - wy * z; sched();
-});
-const up = e => { if (!P.delete(e.pointerId)) return; if (P.size) base(); else view(true); };
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => vp.addEventListener(n, up));
-// Safari sometimes never sends pointerup; when the OS reports no fingers down, drop stale pointers
-['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (!e.touches.length && P.size) { P.clear(); view(true); } }, { passive: true }));
+/* ---- gestures: touch events, the most dependable way to pinch in iOS Safari ----
+   One finger pans; two fingers pan + zoom. The board point under the fingers' midpoint stays under it. */
+let g = null;
+const info = e => {
+  const a = [...e.touches], n = a.length;
+  return { n, cx: a.reduce((t, k) => t + k.clientX, 0) / n, cy: a.reduce((t, k) => t + k.clientY, 0) / n, d: n > 1 ? Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY) : 1 };
+};
+const rebase = e => { g = { ...info(e), px: S.px, py: S.py, z: S.z, m: false }; };
+vp.addEventListener('touchstart', e => {
+  if (!S) return;
+  if (e.touches.length === 1 && e.target.closest('.cnote,#cc')) { g = null; return; } // a lone press on a note belongs to the note
+  rebase(e); // any finger added or removed restarts the gesture from the current view, so nothing jumps
+}, { passive: true });
+vp.addEventListener('touchmove', e => {
+  if (!S || !g) return; e.preventDefault();
+  const t = info(e); if (t.n !== g.n) return rebase(e);
+  if (t.n === 1 && !g.m) { if (Math.hypot(t.cx - g.cx, t.cy - g.cy) < 6) return; g.m = true; } // small jitter stays a tap
+  const R = vp.getBoundingClientRect(), z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
+    wx = (g.cx - R.left - g.px) / g.z, wy = (g.cy - R.top - g.py) / g.z;
+  S.z = z; S.px = t.cx - R.left - wx * z; S.py = t.cy - R.top - wy * z; sched();
+}, { passive: false });
+['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (e.touches.length) { if (g) rebase(e); } else { g = null; view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 
 function zoomAt(f, cx, cy) {
