@@ -10,8 +10,9 @@ let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], 
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
+const inv = () => { const l = world.querySelector('.cnl'); if (l) l.style.setProperty('--inv', 1 / S.z); }; // only the notes layer, so cards aren't restyled every frame
 function view(full = true) {
-  const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; world.style.setProperty('--inv', 1 / z); // keeps comment notes a constant, readable size
+  const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; inv(); // keeps comment notes a constant, readable size
   vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
   if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
@@ -46,7 +47,7 @@ function links() {
       d = `M${p} C${p[0] + dx},${p[1]} ${q[0] - dx},${q[1]} ${q}`;
     h += `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="7" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/>`;
   });
-  sv.innerHTML = h; document.dispatchEvent(new Event('sb:moved'));
+  sv.innerHTML = h; document.dispatchEvent(new Event('sb:moved')); inv();
 }
 function fit() {
   const R = vp.getBoundingClientRect();
@@ -61,10 +62,11 @@ function fit() {
    One finger pans; two fingers pan + zoom. The board point under the fingers' midpoint stays under it. */
 let g = null;
 const info = e => {
-  const a = [...e.touches], n = a.length;
+  const a = [...e.touches].filter(k => vp.contains(k.target)).slice(0, 2), n = a.length; // ignore fingers off the board, and a third finger or resting palm
+  if (!n) return { n: 0, cx: 0, cy: 0, d: 1 };
   return { n, cx: a.reduce((t, k) => t + k.clientX, 0) / n, cy: a.reduce((t, k) => t + k.clientY, 0) / n, d: n > 1 ? Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY) : 1 };
 };
-const rebase = e => { g = { ...info(e), px: S.px, py: S.py, z: S.z, m: false }; };
+const rebase = e => { const t = info(e); g = t.n ? { ...t, px: S.px, py: S.py, z: S.z, m: false, R: vp.getBoundingClientRect() } : null; };
 vp.addEventListener('touchstart', e => {
   if (!S) return;
   if (e.touches.length === 1 && e.target.closest('.cnote,#cc')) { g = null; return; } // a lone press on a note belongs to the note
@@ -74,11 +76,11 @@ vp.addEventListener('touchmove', e => {
   if (!S || !g) return; e.preventDefault();
   const t = info(e); if (t.n !== g.n) return rebase(e);
   if (t.n === 1 && !g.m) { if (Math.hypot(t.cx - g.cx, t.cy - g.cy) < 6) return; g.m = true; } // small jitter stays a tap
-  const R = vp.getBoundingClientRect(), z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
+  const R = g.R, z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
     wx = (g.cx - R.left - g.px) / g.z, wy = (g.cy - R.top - g.py) / g.z;
   S.z = z; S.px = t.cx - R.left - wx * z; S.py = t.cy - R.top - wy * z; sched();
 }, { passive: false });
-['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (e.touches.length) { if (g) rebase(e); } else { g = null; view(true); } }, { passive: true }));
+['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 
 function zoomAt(f, cx, cy) {

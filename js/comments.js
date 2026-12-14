@@ -70,9 +70,10 @@ export function initComments(ctx) {
     if (sid !== ctx.sid()) return;
     const title = ((ctx.title && ctx.title()) || ($('#name') && $('#name').value) || '').trim();
     const o = mk('div'), b = mk('div', 'ib'), go = mk('button', 'pri', 'Start commenting'); o.id = 'inv';
-    b.append(
-      mk('h2', 0, 'Congratulations! 🥳🎈 You’ve been invited to comment' + (title ? ' on "' + title : '"') + (by ? ' by ' + by : '') + '!'),
-      mk('p', 0, (useHold() ? 'Hold down to comment.' : 'Click to comment.') + ' Any feedback is appreciated.'), go);
+    const p = mk('p');
+    p.append('You’ve been invited to comment' + (title ? ' on “' + title + '”' : '') + (by ? ' by ' : ''));
+    if (by) p.appendChild(mk('b', 0, by));
+    b.append(mk('h2', 0, 'Congratulations! 🥳🎈'), p, go);
     go.onclick = () => { try { localStorage.setItem(k, '1'); } catch (e) { /* ignore */ } o.remove(); };
     o.appendChild(b); document.body.appendChild(o);
   }
