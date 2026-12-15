@@ -10,20 +10,38 @@ let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], 
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
-const inv = () => { const l = world.querySelector('.cnl'); if (l) l.style.setProperty('--inv', 1 / S.z); }; // only the notes layer, so cards aren't restyled every frame
 function view(full = true) {
-  const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; inv(); // keeps comment notes a constant, readable size
-  vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
+  const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; // comment notes live in the world, so they scale with the board
   if (DEBUG) dbg.textContent = BUILD + ' ' + `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
-  if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
+  if (grid) return drawGrid();
+  vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
+  if (full) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
+
+/* The grid is drawn on a canvas instead of stacked CSS gradients: every line (small and large) comes from one position calculation,
+   so the two grids can never drift apart by a pixel while zooming. */
+const gc = vp.insertBefore(mk('canvas'), vp.firstChild); gc.id = 'gc';
+function drawGrid() {
+  const w = vp.clientWidth, h = vp.clientHeight, dpr = window.devicePixelRatio || 1, W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (gc.width !== W || gc.height !== H) { gc.width = W; gc.height = H; }
+  const x = gc.getContext('2d'), t = T[S.bg], st = 32 * S.z, lw = Math.max(1, Math.round(dpr));
+  x.clearRect(0, 0, W, H);
+  const lines = (col, every) => {
+    x.fillStyle = col;
+    for (let k = Math.ceil(-S.px / st); k * st + S.px < w; k++) if (k % every === 0) x.fillRect(Math.round((S.px + k * st) * dpr), 0, lw, H);
+    for (let k = Math.ceil(-S.py / st); k * st + S.py < h; k++) if (k % every === 0) x.fillRect(0, Math.round((S.py + k * st) * dpr), W, lw);
+  };
+  lines(t[4], 5); if (st >= 4) lines(t[3], 1); // large lines first, small ones on top (same order as before)
+}
+new ResizeObserver(() => { if (S && grid) drawGrid(); }).observe(vp);
 // add ?debug to the URL for a live z / x / y readout
 const BUILD = 'build 10', DEBUG = /[?&]debug/.test(location.search),
-  dbg = Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
+  dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
   const t = T[S.bg]; vp.style.backgroundColor = t[2]; grid = t[1] === 'g';
-  if (t[1] === 'g') { const a = t[3], b = t[4]; vp.style.backgroundImage = `linear-gradient(${a} 1px,transparent 1px),linear-gradient(90deg,${a} 1px,transparent 1px),linear-gradient(${b} 1px,transparent 1px),linear-gradient(90deg,${b} 1px,transparent 1px)`; bgS = [32, 32, 160, 160]; }
+  gc.hidden = !grid;
+  if (grid) { vp.style.backgroundImage = 'none'; bgS = []; }
   else { vp.style.backgroundImage = t[3].map(nz).join(','); bgS = t[3].map(a => a[6]); }
   bgImg = vp.style.backgroundImage;
 }
@@ -52,7 +70,7 @@ function links() {
       d = `M${p} C${p[0] + dx},${p[1]} ${q[0] - dx},${q[1]} ${q}`;
     h += `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="7" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/>`;
   });
-  sv.innerHTML = h; document.dispatchEvent(new Event('sb:moved')); inv();
+  sv.innerHTML = h; document.dispatchEvent(new Event('sb:moved'));
 }
 function fit() {
   const R = vp.getBoundingClientRect();
@@ -63,7 +81,7 @@ function fit() {
   S.z = z; S.px = (R.width - (x1 - x0) * z) / 2 - x0 * z; S.py = (R.height - (y1 - y0) * z) / 2 - y0 * z; view();
 }
 
-/* ---- gestures: one finger drags, two fingers pinch-zoom and pan; the + / − buttons also zoom. ---- */
+/* ---- gestures: one finger drags, two fingers pinch-zoom and pan. ---- */
 let g = null;
 const info = e => {
   const a = [...e.touches].filter(k => vp.contains(k.target)).slice(0, 2), n = a.length; // ignore fingers off the board, and a third finger or resting palm
@@ -88,31 +106,15 @@ vp.addEventListener('touchmove', e => {
 }, { passive: false });
 ['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; world.classList.remove('gest'); if (!grid) vp.style.backgroundImage = bgImg; view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
+// Safari: a second tap within ~0.35s would zoom the page; swallow it (text fields excepted so they stay editable)
+let lt = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lt < 350 && e.cancelable && !e.target.closest('input,textarea,select,label')) e.preventDefault(); lt = n; }, { passive: false });
 
 function zoomAt(f, cx, cy, full = true) {
   const R = vp.getBoundingClientRect(), mx = cx - R.left, my = cy - R.top, n = Math.max(MINZ, Math.min(MAXZ, S.z * f)), k = n / S.z;
   S.px = mx - (mx - S.px) * k; S.py = my - (my - S.py) * k; S.z = n; view(full);
 }
-const mid = () => { const R = vp.getBoundingClientRect(); return [R.left + R.width / 2, R.top + R.height / 2]; };
 vp.addEventListener('wheel', e => { if (!S) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY); }, { passive: false });
-let zt = 0;
-function glide(f) { // smooth zoom step about the screen centre
-  if (!S) return; cancelAnimationFrame(zt);
-  const [cx, cy] = mid(), z0 = S.z, z1 = Math.max(MINZ, Math.min(MAXZ, z0 * f)), t0 = performance.now();
-  const step = now => { const k = Math.min(1, (now - t0) / 180), e = 1 - (1 - k) ** 3; zoomAt(z0 * (z1 / z0) ** e / S.z, cx, cy, k === 1); if (k < 1) zt = requestAnimationFrame(step); };
-  zt = requestAnimationFrame(step);
-}
-function zoomBtn(btn, f) {
-  let t = 0, run = false;
-  const stop = () => { clearTimeout(t); t = 0; if (run) { run = false; view(true); } };
-  btn.addEventListener('pointerdown', e => {
-    e.preventDefault(); stop();
-    t = setTimeout(() => { if (!S) return; run = true; cancelAnimationFrame(zt); (function tick() { if (!run) return; zoomAt(f ** .1, ...mid(), false); requestAnimationFrame(tick); })(); }, 350);
-  });
-  btn.addEventListener('pointerup', () => { const tap = t && !run; stop(); if (tap) glide(f); });
-  ['pointercancel', 'pointerleave'].forEach(n => btn.addEventListener(n, stop));
-}
-zoomBtn($('#zi'), 1.5); zoomBtn($('#zo'), 1 / 1.5);
 
 /* tap a card (when not in comment mode) to expand / collapse it locally */
 let tp = null;

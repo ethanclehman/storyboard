@@ -68,6 +68,7 @@ export function initComments(ctx) {
     try { if (localStorage.getItem(k)) return; } catch (e) { /* ignore */ }
     let by = ''; try { by = (await ownerName(sid)) || ''; } catch (e) { console.warn('story_owner lookup failed (run migration_owner_name.sql):', e); }
     if (!by && ctx.by) by = ctx.by() || ''; // fallback: name stored in the story by its owner
+    if (!by) by = 'Ethan';
     by = by.charAt(0).toUpperCase() + by.slice(1);
     if (sid !== ctx.sid()) return;
     const title = ((ctx.title && ctx.title()) || ($('#name') && $('#name').value) || '').trim();
@@ -75,8 +76,12 @@ export function initComments(ctx) {
     const p = mk('p');
     p.append('You’ve been invited to comment' + (title ? ' on “' + title + '”' : '') + (by ? ' by ' : ''));
     if (by) p.appendChild(mk('b', 0, by));
-    b.append(mk('h2', 0, 'Congratulations! 🥳🎈'), p, go);
-    go.onclick = () => { try { localStorage.setItem(k, '1'); } catch (e) { /* ignore */ } o.remove(); };
+    const me = ctx.me(), who = mk('label', 'iwho'); who.append(mk('span', 0, 'Commenting as:'));
+    let nm = null;
+    if (me) who.appendChild(mk('b', 0, (me.user_metadata && me.user_metadata.username) || 'user'));
+    else { nm = mk('input'); nm.placeholder = 'Your name'; nm.maxLength = 30; nm.value = cn.value; nm.setAttribute('autocomplete', 'nickname'); nm.onkeydown = e => { if (e.key === 'Enter') go.click(); }; who.appendChild(nm); }
+    b.append(mk('h2', 0, 'Congratulations! 🥳🎈'), p, who, go);
+    go.onclick = () => { if (nm) { const v = nm.value.trim(); if (v) { cn.value = v; try { localStorage.setItem('sb:guest', v); } catch (e) { /* ignore */ } } } try { localStorage.setItem(k, '1'); } catch (e) { /* ignore */ } o.remove(); };
     o.appendChild(b); document.body.appendChild(o);
   }
 
