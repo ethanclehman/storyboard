@@ -129,6 +129,9 @@ body.cmode #vp,body.cmode .card,body.cmode .mark,body.cmode .hd{cursor:crosshair
 .cas .clk{border:0;background:none;color:inherit;text-decoration:underline;padding:0;font:inherit;cursor:pointer}
 #inv{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.5);display:grid;place-items:center}
 .ib{background:var(--tb);color:var(--tbi);border-radius:16px;padding:22px;width:min(380px,92%);max-height:90%;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.35);user-select:text;-webkit-user-select:text}
+.iwho{display:flex;align-items:center;gap:8px;margin:12px 0 14px;font-size:14px}
+.iwho span{white-space:nowrap}
+.iwho input{flex:1;min-width:0;font:400 16px Roboto,sans-serif;color:var(--tbi);background:var(--tbl);border:0;border-radius:8px;padding:9px 10px}
 .ib h2{margin:0 0 6px;font-size:20px;font-weight:500}
 .ib p{margin:0 0 6px}.ib ol{padding-left:20px;line-height:1.55;margin:8px 0 16px}
 .ib button{font:500 14px Roboto,sans-serif;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;width:100%}
