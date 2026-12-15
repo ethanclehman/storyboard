@@ -18,7 +18,7 @@ function view(full = true) {
   if (full || grid) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
 }
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 9', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 10', DEBUG = /[?&]debug/.test(location.search),
   dbg = Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
@@ -63,10 +63,10 @@ function fit() {
   S.z = z; S.px = (R.width - (x1 - x0) * z) / 2 - x0 * z; S.py = (R.height - (y1 - y0) * z) / 2 - y0 * z; view();
 }
 
-/* ---- gestures: one finger drags the board. Zooming is done with the + / − buttons only (no pinch). ---- */
+/* ---- gestures: one finger drags, two fingers pinch-zoom and pan; the + / − buttons also zoom. ---- */
 let g = null;
 const info = e => {
-  const a = [...e.touches].filter(k => vp.contains(k.target)).slice(0, 1), n = a.length; // only the first finger on the board counts
+  const a = [...e.touches].filter(k => vp.contains(k.target)).slice(0, 2), n = a.length; // ignore fingers off the board, and a third finger or resting palm
   if (!n) return { n: 0, cx: 0, cy: 0, d: 1 };
   return { n, cx: a.reduce((t, k) => t + k.clientX, 0) / n, cy: a.reduce((t, k) => t + k.clientY, 0) / n, d: n > 1 ? Math.max(1, Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY)) : 1 };
 };

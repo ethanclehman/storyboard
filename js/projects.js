@@ -8,7 +8,9 @@ let me = null, rows = [];
 const blank = () => ({ bg: 'grid', px: 60, py: 40, z: 1, cards: [], links: [] });
 const when = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 const hue = id => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
-const go = id => { location.href = 'index.html?s=' + id; };
+const mob = /iPhone|iPod|iPad|Android.+Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const page = mob ? 'mobile.html' : 'index.html';
+const go = id => { location.href = page + '?s=' + id; };
 
 async function run(fn) { $('#pe').textContent = ''; try { await fn(); } catch (e) { $('#pe').textContent = e.message || db.nice(e); } }
 async function refresh() { rows = await db.listStories(me.id); draw(); }
@@ -23,7 +25,7 @@ function draw() {
   const list = rows.filter(r => !q || (r.name || '').toLowerCase().includes(q));
   if (!list.length) { g.appendChild(mk('div', 'pe0', rows.length ? 'No projects match your search' : 'No projects yet. Create one, or import a file.')); return; }
   list.forEach(r => {
-    const c = mk('article', 'pc'), a = mk('a', 'pt', r.name || 'Untitled'), bar = mk('div', 'pb'); c.style.setProperty('--h', hue(r.id)); a.href = 'index.html?s=' + r.id;
+    const c = mk('article', 'pc'), a = mk('a', 'pt', r.name || 'Untitled'), bar = mk('div', 'pb'); c.style.setProperty('--h', hue(r.id)); a.href = page + '?s=' + r.id;
     const btn = (l, f, cls) => { const b = mk('button', cls || 0, l); b.onclick = () => run(f); bar.appendChild(b); return b; };
     btn('Open', () => go(r.id));
     btn('Rename', async () => { const n = prompt('Project name', r.name || ''); if (n && n.trim()) { await db.renameStory(r.id, n.trim().slice(0, 80)); await refresh(); } });
@@ -35,7 +37,7 @@ function draw() {
 }
 
 $('#q').oninput = draw;
-$('#new').onclick = () => run(async () => { const r = await db.createStory('Untitled story', blank()); go(r.id); });
+$('#new').onclick = () => run(async () => { const r = await db.createStory('Untitled story', blank()); location.href = 'index.html?s=' + r.id + (mob ? '&desktop' : ''); }); // a new empty board needs the editor
 $('#imp').onclick = () => run(async () => {
   const t = await pickFile(); if (!t) return; const list = readImport(t);
   for (const s of list) await db.createStory(s.name, s.data);
