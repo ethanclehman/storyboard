@@ -1,4 +1,4 @@
-import { T, DEF } from './consts.js?v=13';
+import { T, DEF } from './consts.js?v=14';
 
 const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;
@@ -39,10 +39,10 @@ function clean(d) {
       open: !!c.open, sketch: !!c.sketch, size: [1, 2, 3].includes(c.size) ? c.size : 2,
       img: typeof c.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(c.img) ? c.img : null
     };
-    if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 160, 40, 600); }
+    if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 400, 40, 1600); }
     if (type === 'context') { o.w = lim(c.w, 300, 120, 3000); o.h = lim(c.h, 140, 50, 3000); }
-    if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,3}:[0-5]\d$/.test(c.len)) o.len = c.len;
-    if (type === 'scene') {
+    if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,2}:[0-5]\d$/.test(c.len)) o.len = c.len;
+    if (type === 'scene' || type === 'song') {
       o.set = str(c.set, 100); o.chars = arr(c.chars, 60).map(h => ({ n: str(h && h.n, 60), g: gen(h && h.g) }));
       if (Array.isArray(c.segs)) o.segs = c.segs.slice(0, 100).map(g => ({ h: str(g && g.h, 200), t: str(g && g.t, 20000) }));
     }

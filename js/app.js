@@ -1,9 +1,9 @@
-import { nz, T, PAL, DEF, GC, mk, uid } from './consts.js?v=13';
-import { norm, cls, msz, paintEl as paint, ro, still, pill, tocList, fixLen } from './cards.js?v=13';
+import { nz, T, PAL, DEF, GC, mk, uid } from './consts.js?v=14';
+import { norm, cls, msz, paintEl as paint, ro, still, pill, tocList, fixLen } from './cards.js?v=14';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=13';
-import { exportStory, readImport, pickFile } from './io.js?v=13';
+import { initComments } from './comments.js?v=14';
+import { exportStory, readImport, pickFile } from './io.js?v=14';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -106,11 +106,10 @@ function build(el, c) {
   if (c.type === 'marker') return buildMark(el, c, E);
   const o = { ex: toggleOpen, len: RO ? null : setLen };
   if (E) {
-    if (c.type !== 'context') { const t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; o.title = t; }
+    { const t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; o.title = t; }
     if (c.type === 'sketch') o.pic = drawer(c);
     else if (c.type === 'context') o.body = ctxEd(c);
-    else if (c.type === 'scene') o.body = sceneEd(c);
-    else if (c.type === 'song') o.body = songEd(c);
+    else if (c.type === 'scene' || c.type === 'song') o.body = sceneEd(c);
     else if (c.type === 'chars') o.body = charsEd(c);
   }
   ro(el, c, S, o);
@@ -130,23 +129,17 @@ const rmb = fn => { const b = mk('button', 'rm', '×'); b.setAttribute('aria-lab
 const rebuild = (c, sel) => { morph(c, () => build(els[c.id], c)); if (sel) { const l = els[c.id].querySelectorAll(sel); if (l.length) l[l.length - 1].focus(); } };
 const chartList = () => { const k = S.cards.find(x => x.type === 'chars'); return k ? k.list : []; };
 function sceneEd(c) {
-  const w = mk('div', 'ed'), bub = mk('div', 'bub'), add = mk('div', 'cadd'), ni = mk('input', 'meta'), dl = mk('datalist'); dl.id = 'dl' + c.id;
-  chartList().forEach(h => { const o = mk('option'); o.value = h.n; dl.appendChild(o); });
+  const w = mk('div', 'ed'), bub = mk('div', 'bub'), add = mk('div', 'cadd'), sel = mk('select', 'meta');
   w.appendChild(fld('meta', 'Set', c.set, v => { c.set = v; }, 's' + c.id));
   c.chars.forEach((h, i) => { const p = pill(h.n, GC[h.g] || GC.m), x = mk('button', 'px', '×'); x.onclick = () => { c.chars.splice(i, 1); save(); rebuild(c); }; p.appendChild(x); bub.appendChild(p); });
   if (bub.childNodes.length) w.appendChild(bub);
-  ni.placeholder = 'Character'; ni.setAttribute('list', dl.id); add.append(ni, dl);
-  const addCh = g => { const n = ni.value.trim(); if (!n) return ni.focus(); const m = chartList().find(h => (h.n || '').toLowerCase() === n.toLowerCase()); c.chars.push({ n, g: m ? m.g : g }); save(); rebuild(c, '.cadd input'); };
-  ['m', 'f'].forEach(g => { const b = mk('button', 'gb ' + g); b.title = g === 'm' ? 'Male' : 'Female'; b.setAttribute('aria-label', b.title); b.onclick = () => addCh(g); add.appendChild(b); });
-  ni.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCh('m'); } };
-  w.appendChild(add);
+  // characters come from the character chart
+  const left = chartList().filter(h => h.n && !c.chars.some(x => (x.n || '').toLowerCase() === h.n.toLowerCase())); sel.appendChild(Object.assign(mk('option', 0, 'Character'), { value: '' }));
+  left.forEach((h, i) => sel.appendChild(Object.assign(mk('option', 0, h.n), { value: i })));
+  sel.disabled = !left.length; sel.onchange = () => { const h = left[+sel.value]; if (!h) return; c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); };
+  add.appendChild(sel); w.appendChild(add);
   c.segs.forEach((g, i) => { const r = mk('div', 'sg'); r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
   w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, 'input.sh'); }));
-  if (c.sketch) w.appendChild(drawer(c));
-  return w;
-}
-function songEd(c) {
-  const w = mk('div', 'ed'); w.append(fld('meta', 'Artist, key, tempo', c.meta, v => { c.meta = v; }, 'm' + c.id), area('Notes', c.text, 5, v => { c.text = v; }, 'n' + c.id));
   if (c.sketch) w.appendChild(drawer(c));
   return w;
 }
@@ -171,6 +164,16 @@ function resizer(el, c) {
   };
   return r;
 }
+/* clicking a title in the table of contents glides the view to that scene or song */
+let flyT = 0, p0 = [0, 0];
+function goTo(id) {
+  const c = D(id), el = els[id]; if (!c || !el) return;
+  const R = vp.getBoundingClientRect(), z1 = Math.max(S.z, .6), x1 = Math.round(R.width / 2 - (c.x + el.offsetWidth / 2) * z1), y1 = Math.round(R.height / 2 - (c.y + el.offsetHeight / 2) * z1);
+  const x0 = S.px, y0 = S.py, z0 = S.z, t0 = performance.now(); cancelAnimationFrame(flyT);
+  (function f(t) { const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3); S.px = x0 + (x1 - x0) * e; S.py = y0 + (y1 - y0) * e; S.z = z0 + (z1 - z0) * e; view(); if (k < 1) flyT = requestAnimationFrame(f); else save(); })(t0);
+}
+world.addEventListener('pointerdown', e => { p0 = [e.clientX, e.clientY]; }, true);
+world.addEventListener('click', e => { const u = document.elementFromPoint(e.clientX, e.clientY), r = u && u.closest('[data-go]'); /* a dragged card captures the pointer, so look under the cursor */ if (r && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) < 6) goTo(r.dataset.go); });
 // the contents card lists every scene and song, so it re-reads the board whenever anything is saved
 function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
 function drag(el, c) {
@@ -255,7 +258,7 @@ function flood(g, x, y, col) {
 }
 
 /* ---------- actions + menus ---------- */
-const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: '', chars: 'Characters', toc: 'Table of Contents' };
+const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: 'Context', chars: 'Characters', toc: 'Table of Contents' };
 function syncAdd() { ['chars', 'toc'].forEach(t => { const has = !!S && S.cards.some(c => c.type === t); document.querySelectorAll(`[data-add="${t}"]`).forEach(b => { b.hidden = has; }); }); }
 function addCard(type, x, y, props, quiet) {
   if ((type === 'chars' || type === 'toc') && S.cards.some(c => c.type === type)) return; // only one of each
@@ -287,7 +290,7 @@ function ctx(x, y, t) {
       const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
         { slider: 'Size', min: 10, max: 48, cur: msz(c), f: v => { c.sz = v; paint(els[c.id], c); links(); save('z' + c.id); } },
         { kinds: 1, cur: c.kind, f: v => setKind(c, v) }];
-      if (c.kind === 'act') m.push({ slider: 'Line', min: 40, max: 600, cur: c.drop || 160, f: v => { c.drop = v; paint(els[c.id], c); save('d' + c.id); } });
+      if (c.kind === 'act') m.push({ slider: 'Line', min: 40, max: 1600, cur: c.drop || 400, f: v => { c.drop = v; paint(els[c.id], c); save('d' + c.id); } });
       m.push('-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
       m.push({ l: 'Duplicate', f: () => dup(c) }, { l: 'Delete', danger: 1, f: () => delCard(c) });
       return menu(x, y, m);

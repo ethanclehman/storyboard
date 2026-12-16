@@ -1,9 +1,9 @@
-import { nz, T, mk } from './consts.js?v=13';
-import { norm, cls, paintEl, ro } from './cards.js?v=13';
+import { nz, T, mk } from './consts.js?v=14';
+import { norm, cls, paintEl, ro } from './cards.js?v=14';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=13';
-import { exportStory } from './io.js?v=13';
+import { initComments } from './comments.js?v=14';
+import { exportStory } from './io.js?v=14';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -36,7 +36,7 @@ function drawGrid() {
 }
 new ResizeObserver(() => { if (S && grid) drawGrid(); }).observe(vp);
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 13', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 14', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
@@ -107,12 +107,21 @@ function zoomAt(f, cx, cy, full = true) {
 }
 vp.addEventListener('wheel', e => { if (!S) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY); }, { passive: false });
 
+/* tapping a title in the table of contents glides to that scene or song */
+let fly = 0;
+function goTo(id) {
+  const c = D(id), el = els[id]; if (!c || !el) return;
+  const R = vp.getBoundingClientRect(), z1 = Math.max(S.z, .6), x1 = R.width / 2 - (c.x + el.offsetWidth / 2) * z1, y1 = R.height / 2 - (c.y + el.offsetHeight / 2) * z1, x0 = S.px, y0 = S.py, z0 = S.z, t0 = performance.now();
+  cancelAnimationFrame(fly);
+  (function f(t) { const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3); S.px = x0 + (x1 - x0) * e; S.py = y0 + (y1 - y0) * e; S.z = z0 + (z1 - z0) * e; view(); if (k < 1) fly = requestAnimationFrame(f); })(t0);
+}
 /* tap a card (when not in comment mode) to expand / collapse it locally */
 let tp = null;
 vp.addEventListener('pointerdown', e => { tp = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now(), el: e.target.closest('.card') } : null; }, true);
 vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
+  const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
   const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; build(c); links(); }
 }, true);
 

@@ -1,21 +1,23 @@
-import { DEF, MS, UP, DN, NOTE, GC, SETC, mk, ink } from './consts.js?v=13';
+import { DEF, MS, UP, DN, NOTE, GC, SETC, mk, ink } from './consts.js?v=14';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
 export const msz = c => c.sz || MS[c.size || 2];
 export const col = c => /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : DEF[c.type];
-export const fixLen = v => { v = String(v).trim(); const m = /^(\d{1,3}):([0-5]?\d)$/.exec(v); return m ? m[1] + ':' + m[2].padStart(2, '0') : /^\d{1,3}$/.test(v) ? v + ':00' : null; };
+export const fixLen = v => { v = String(v).trim(); const m = /^(\d{1,2}):([0-5]?\d)$/.exec(v); return m ? m[1] + ':' + m[2].padStart(2, '0') : /^\d{1,2}$/.test(v) ? v + ':00' : null; }; // minutes:seconds only
 const arr = v => Array.isArray(v) ? v : [];
 
 // Fills in anything an older story is missing (mark -> marker, scene notes -> segments, lengths, sizes...).
 export function norm(S) {
   S.cards.forEach(c => {
     if (c.type === 'mark') c.type = 'marker';
-    if (c.type === 'marker') { c.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; c.sz = c.sz || MS[c.size || 2]; c.drop = c.drop || 160; }
-    if (c.type === 'scene') { if (!Array.isArray(c.segs)) { c.segs = c.text ? [{ h: 'Notes', t: c.text }] : []; c.text = ''; } c.chars = arr(c.chars); c.set = c.set || ''; }
-    if (c.type === 'scene' || c.type === 'song') c.len = fixLen(c.len || '') || '3:00';
+    if (c.type === 'marker') { c.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; c.sz = c.sz || MS[c.size || 2]; if (!c.drop || c.drop === 160) c.drop = 400; }
+    if (c.type === 'scene' || c.type === 'song') { // songs share the scene layout; old song notes become a segment
+      if (!Array.isArray(c.segs)) { c.segs = c.type === 'scene' ? (c.text ? [{ h: 'Notes', t: c.text }] : []) : (c.text || c.meta) ? [{ h: c.meta || 'Notes', t: c.text || '' }] : []; c.text = ''; c.meta = ''; }
+      c.chars = arr(c.chars); c.set = c.set || ''; c.len = fixLen(c.len || '') || '3:00';
+    }
     if (c.type === 'chars') c.list = arr(c.list);
-    if (c.type === 'context') { c.w = c.w || 300; c.h = c.h || 140; }
+    if (c.type === 'context') { c.w = c.w || 300; c.h = c.h || 170; if (!c.title) c.title = 'Context'; }
   });
   return S;
 }
@@ -31,18 +33,29 @@ export function paintEl(el, c) {
 
 export const pill = (t, bg) => { const p = mk('span', 'pl', t || '\u00a0'); p.style.background = bg; return p; };
 
-// Scenes and songs in reading order: columns left to right, and cards stacked in a column top to bottom.
-export function order(S) {
+// Scenes, songs and act markers in reading order: columns left to right, cards stacked in a column top to bottom.
+const secs = x => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(x || ''); return m ? +m[1] * 60 + +m[2] : 180; };
+const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + 190;
+const hms = (n, h) => { const p = v => String(v).padStart(2, '0'), H = Math.floor(n / 3600), M = Math.floor(n % 3600 / 60); return h ? `${H}:${p(M)}:${p(n % 60)}` : `${M}:${p(n % 60)}`; };
+export function timeline(S) {
   const cols = [];
-  S.cards.filter(c => c.type === 'scene' || c.type === 'song').sort((a, b) => a.x - b.x).forEach(c => {
-    const l = cols[cols.length - 1];
-    if (l && c.x - l.x0 < 190) l.items.push(c); else cols.push({ x0: c.x, items: [c] });
+  S.cards.filter(c => c.type === 'scene' || c.type === 'song' || (c.type === 'marker' && c.kind === 'act')).sort((a, b) => cx(a) - cx(b)).forEach(c => {
+    const l = cols[cols.length - 1], x = cx(c);
+    if (l && x - l.x0 < 190) l.items.push(c); else cols.push({ x0: x, items: [c] });
   });
-  return cols.flatMap(l => l.items.sort((a, b) => a.y - b.y));
+  let t = 0;
+  const rows = cols.flatMap(l => l.items.sort((a, b) => a.y - b.y)).map(c => { if (c.type === 'marker') return { c, act: true }; const r = { c, t }; t += secs(c.len); return r; });
+  return { rows, total: t };
 }
 export function tocList(S) {
-  const w = mk('div', 'toc');
-  order(S).forEach(c => { const r = mk('div', 'tr', c.title || '\u00a0'); r.style.borderLeftColor = col(c); w.appendChild(r); });
+  const { rows, total } = timeline(S), h = total >= 3600, w = mk('div', 'toc');
+  rows.forEach(({ c, act, t }) => {
+    if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.appendChild(mk('span', 0, c.text || 'Act')); w.appendChild(d); return; }
+    const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c); r.appendChild(mk('span', 'ts', hms(t, h)));
+    if (c.type === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; r.appendChild(i); }
+    r.appendChild(mk('span', 'tn', c.title || '\u00a0')); w.appendChild(r);
+  });
+  if (rows.some(r => !r.act)) { const f = mk('div', 'tot'); f.append(mk('span', 0, 'Total running time'), mk('b', 0, hms(total, h))); w.appendChild(f); }
   return w;
 }
 
@@ -93,7 +106,7 @@ function foot(el, c, o) {
   }
   if (t === 'scene' || t === 'song') {
     let L;
-    if (o.len) { L = mk('input', 'len'); L.value = c.len; L.maxLength = 6; L.setAttribute('aria-label', 'Length'); L.onchange = () => o.len(c, L); L.onkeydown = e => { if (e.key === 'Enter') L.blur(); }; }
+    if (o.len) { L = mk('input', 'len'); L.value = c.len; L.maxLength = 5; L.setAttribute('aria-label', 'Length (minutes:seconds)'); L.oninput = () => { L.value = L.value.replace(/[^0-9:]/g, ''); }; L.onchange = () => o.len(c, L); L.onkeydown = e => { if (e.key === 'Enter') L.blur(); }; }
     else L = mk('div', 'len', c.len);
     f.appendChild(L);
   }
@@ -106,18 +119,14 @@ export function ro(el, c, S, o = {}) {
   el.innerHTML = '';
   const t = c.type, open = !!c.open, sk = t === 'sketch';
   el.classList.toggle('open', open && !sk);
-  if (t === 'context') { el.appendChild(o.body || mk('div', 'ctx', c.text || '')); return; }
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), img = cl => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cl); i.src = c.img; i.alt = ''; return i; };
   if (t === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; hd.appendChild(i); }
   hd.appendChild(o.title || mk('div', 'tt', c.title || '\u00a0'));
   if (o.body) bd.appendChild(o.body);
   else if (sk) bd.appendChild(o.pic || still(c));
   else {
-    if (t === 'scene') { const b = open && bubbles(c), s = segs(c, open); if (b) bd.appendChild(b); if (s) bd.appendChild(s); }
-    else if (t === 'song') {
-      if (!open) { if (c.text || c.meta) bd.appendChild(mk('div', 'pv', (c.text || c.meta).split('\n')[0])); }
-      else { if (c.meta) bd.appendChild(mk('div', 'nt meta', c.meta)); if (c.text) bd.appendChild(mk('div', 'nt', c.text)); }
-    }
+    if (t === 'scene' || t === 'song') { const b = open && bubbles(c), s = segs(c, open); if (b) bd.appendChild(b); if (s) bd.appendChild(s); }
+    else if (t === 'context') bd.appendChild(mk('div', 'ctx', c.text || ''));
     else if (t === 'chars') bd.appendChild(chart(c, open));
     else if (t === 'toc') bd.appendChild(tocList(S));
     if (c.sketch && (t === 'scene' || t === 'song')) { if (!open) { const i = img('th'); if (i) bd.appendChild(i); } else bd.appendChild(o.pic || still(c)); }
