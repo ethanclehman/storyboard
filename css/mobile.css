@@ -5,7 +5,7 @@ body{overscroll-behavior:none}
 #rt{margin-left:0;flex-wrap:wrap}
 #cp{width:100%}
 #cp input,#cp textarea,#au,#ap{font-size:16px!important}
-.cnote{width:150px;font-size:13px}
+.cnote{width:150px;font-size:14px}
 .cnote.open{width:210px}
 /* Safari: stop the browser from ever zooming or panning the page itself; only the board handles gestures */
 html,body{touch-action:none;-webkit-text-size-adjust:100%}
