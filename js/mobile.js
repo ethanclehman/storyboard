@@ -1,8 +1,9 @@
-import { nz, T, DEF, MS, mk, ink } from './consts.js';
+import { nz, T, mk } from './consts.js?v=13';
+import { norm, cls, paintEl, ro } from './cards.js?v=13';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=12';
-import { exportStory } from './io.js';
+import { initComments } from './comments.js?v=13';
+import { exportStory } from './io.js?v=13';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -35,7 +36,7 @@ function drawGrid() {
 }
 new ResizeObserver(() => { if (S && grid) drawGrid(); }).observe(vp);
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 12', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 13', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
@@ -49,18 +50,8 @@ function bg() {
 /* ---- read-only rendering ---- */
 function build(c) {
   let el = els[c.id]; if (!el) { el = els[c.id] = mk('div'); el.dataset.id = c.id; world.appendChild(el); }
-  const mark = c.type === 'mark', col = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : DEF[c.type];
-  el.className = mark ? 'mark' : 'card ' + c.type + (c.open && c.type !== 'sketch' ? ' open' : '');
-  el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; el.innerHTML = '';
-  el.style.setProperty('--c', col); el.style.setProperty('--ci', ink(col)); el.style.setProperty('--m', MS[c.size || 2] + 'px');
-  if (mark) { el.appendChild(mk('span', 'mt', c.text || '\u00a0')); return; }
-  const hd = mk('div', 'hd'), bd = mk('div', 'bd');
-  hd.appendChild(mk('div', 'tt', c.title || '\u00a0'));
-  const img = cls => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cls); i.src = c.img; i.alt = ''; return i; };
-  if (c.type === 'sketch') bd.appendChild(img('still') || mk('div', 'still'));
-  else if (!c.open) { if (c.text || c.meta) bd.appendChild(mk('div', 'pv', (c.text || c.meta).split('\n')[0])); if (c.sketch) { const i = img('th'); if (i) bd.appendChild(i); } }
-  else { if (c.meta) bd.appendChild(mk('div', 'nt meta', c.meta)); if (c.text) bd.appendChild(mk('div', 'nt', c.text)); if (c.sketch) { const i = img('still'); if (i) bd.appendChild(i); } }
-  el.append(hd, bd);
+  el.className = cls(c); el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`;
+  paintEl(el, c); ro(el, c, S);
 }
 function links() {
   const sv = $('#lk'); if (!sv) return; let h = '';
@@ -122,7 +113,7 @@ vp.addEventListener('pointerdown', e => { tp = e.isPrimary ? { x: e.clientX, y: 
 vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
-  const c = D(s.el.dataset.id); if (c && c.type !== 'sketch') { c.open = !c.open; build(c); links(); }
+  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; build(c); links(); }
 }, true);
 
 /* ---- load + boot ---- */
@@ -130,7 +121,7 @@ async function open(id) {
   const row = await db.loadStory(id);
   if (!row) { msg('This story is private or doesn’t exist'); return; }
   cur = id; meta = row; S = row.data && row.data.cards ? row.data : { bg: 'grid', cards: [], links: [] };
-  S.links = S.links || []; if (!T[S.bg]) S.bg = 'grid';
+  norm(S); S.links = S.links || []; if (!T[S.bg]) S.bg = 'grid';
   $('#mtitle').textContent = row.name; document.title = row.name; msg('');
   bg(); world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(build); fit(); links();
   $('#exp').hidden = !(me && row.owner === me.id); C.reload();

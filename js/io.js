@@ -1,8 +1,9 @@
-import { T, DEF } from './consts.js';
+import { T, DEF } from './consts.js?v=13';
 
-const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'mark'];
+const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const lim = (v, d, lo, hi) => Math.max(lo, Math.min(hi, Math.round(num(v, d)))), arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], gen = g => g === 'f' ? 'f' : 'm';
 
 function dl(name, obj) {
   const a = document.createElement('a');
@@ -30,12 +31,24 @@ export const pickFile = () => new Promise((res, rej) => {
 function clean(d) {
   if (!d || !Array.isArray(d.cards)) throw new Error('This file isn’t a Storyboard Table export');
   const ids = new Set();
-  const cards = d.cards.filter(c => c && TY.includes(c.type) && typeof c.id === 'string' && c.id && !ids.has(c.id) && ids.add(c.id)).map((c, i) => ({
-    id: c.id.slice(0, 20), type: c.type, x: Math.round(num(c.x, 0)), y: Math.round(num(c.y, 0)), z: i + 1,
-    color: hex.test(c.color) ? c.color : DEF[c.type], title: str(c.title, 200), text: str(c.text, 20000), meta: str(c.meta, 300),
-    open: !!c.open, sketch: !!c.sketch, size: [1, 2, 3].includes(c.size) ? c.size : 2,
-    img: typeof c.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(c.img) ? c.img : null
-  }));
+  const cards = d.cards.filter(c => c && TY.includes(c.type) && typeof c.id === 'string' && c.id && !ids.has(c.id) && ids.add(c.id)).map((c, i) => {
+    const type = c.type === 'mark' ? 'marker' : c.type;
+    const o = {
+      id: c.id.slice(0, 20), type, x: Math.round(num(c.x, 0)), y: Math.round(num(c.y, 0)), z: i + 1,
+      color: hex.test(c.color) ? c.color : DEF[type], title: str(c.title, 200), text: str(c.text, 20000), meta: str(c.meta, 300),
+      open: !!c.open, sketch: !!c.sketch, size: [1, 2, 3].includes(c.size) ? c.size : 2,
+      img: typeof c.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(c.img) ? c.img : null
+    };
+    if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 160, 40, 600); }
+    if (type === 'context') { o.w = lim(c.w, 300, 120, 3000); o.h = lim(c.h, 140, 50, 3000); }
+    if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,3}:[0-5]\d$/.test(c.len)) o.len = c.len;
+    if (type === 'scene') {
+      o.set = str(c.set, 100); o.chars = arr(c.chars, 60).map(h => ({ n: str(h && h.n, 60), g: gen(h && h.g) }));
+      if (Array.isArray(c.segs)) o.segs = c.segs.slice(0, 100).map(g => ({ h: str(g && g.h, 200), t: str(g && g.t, 20000) }));
+    }
+    if (type === 'chars') o.list = arr(c.list, 100).map(h => ({ n: str(h && h.n, 60), g: gen(h && h.g), h: str(h && h.h, 200), t: str(h && h.t, 5000) }));
+    return o;
+  });
   const ok = new Set(cards.map(c => c.id));
   const links = (Array.isArray(d.links) ? d.links : []).filter(l => Array.isArray(l) && ok.has(l[0]) && ok.has(l[1])).map(l => [l[0], l[1]]);
   return { bg: T[d.bg] ? d.bg : 'grid', px: Math.round(num(d.px, 60)), py: Math.round(num(d.py, 40)), z: Math.max(.25, Math.min(3, num(d.z, 1))), cards, links };

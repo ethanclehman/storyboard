@@ -12,7 +12,10 @@ export const T = {
   linen: ['Linen', 't', '#e9e4d8', [['.9 .02', .4, .35, .25, 1.3, -.45, 200], ['.02 .9', .4, .35, .25, 1.3, -.45, 200]]]
 };
 export const PAL = ['#673ab7', '#4285f4', '#009688', '#0f9d58', '#f4b400', '#f4801a', '#db4437', '#e91e63', '#607d8b', '#202124'];
-export const DEF = { scene: '#673ab7', song: '#4285f4', sketch: '#0f9d58', mark: '#db4437' };
+export const DEF = { scene: '#673ab7', song: '#4285f4', sketch: '#0f9d58', marker: '#db4437', context: '#9aa0a6', chars: '#455a64', toc: '#607d8b' };
+export const GC = { m: '#4a90e2', f: '#ec6fa0' }; // character bubbles: blue / pink
+export const SETC = '#8d6e63'; // set bubble: brown
+export const NOTE = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
 export const MS = [0, 14, 18, 24];
 export const UP = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const DN = UP.replace('M7 14l5-5 5 5', 'M7 10l5 5 5-5');

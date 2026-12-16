@@ -1,8 +1,9 @@
-import { nz, T, PAL, DEF, MS, UP, DN, mk, ink, uid } from './consts.js';
+import { nz, T, PAL, DEF, GC, mk, uid } from './consts.js?v=13';
+import { norm, cls, msz, paintEl as paint, ro, still, pill, tocList, fixLen } from './cards.js?v=13';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js';
-import { exportStory, readImport, pickFile } from './io.js';
+import { initComments } from './comments.js?v=13';
+import { exportStory, readImport, pickFile } from './io.js?v=13';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -21,7 +22,7 @@ function commit(k) {
   lastKey = k; lastT = n; lastJ = j; redoH = [];
 }
 function st() { stat.className = lastErr ? 'e' : (tm || pt || saving) ? 's' : ''; stat.title = lastErr || (stat.className ? 'Saving' : 'Saved'); }
-function save(k) { if (RO) return; pk = k; clearTimeout(tm); tm = setTimeout(flush, 350); st(); }
+function save(k) { if (RO) return; tocSync(); pk = k; clearTimeout(tm); tm = setTimeout(flush, 350); st(); }
 function flush() { if (!tm) return; clearTimeout(tm); tm = 0; commit(pk); clearTimeout(pt); pt = setTimeout(push, 900); st(); }
 async function push() {
   pt = 0; if (RO || !cur) return;
@@ -54,7 +55,7 @@ async function openStory(id) {
   cur = id; ed = null; meta = { id, name: row.name, is_public: row.is_public, owner: row.owner };
   S = row.data && row.data.cards ? row.data : blank();
   if (!T[S.bg]) S.bg = 'grid';
-  S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
+  norm(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
   resetHist(); nm.value = meta.name; $('#theme').value = S.bg; msg(''); bg(); render();
   if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
@@ -74,17 +75,16 @@ const vc = () => { const R = vp.getBoundingClientRect(); return [R.left + R.widt
 const wpt = m => { const R = vp.getBoundingClientRect(); return [(m.clientX - R.left - S.px) / S.z, (m.clientY - R.top - S.py) / S.z]; };
 
 /* ---------- cards ---------- */
-function render() { world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); }
-function paint(el, c) { const col = c.color || DEF[c.type]; el.style.setProperty('--c', col); el.style.setProperty('--ci', ink(col)); if (c.type === 'mark') el.style.setProperty('--m', MS[c.size || 2] + 'px'); }
+function render() { world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
 function addEl(c) {
-  const el = mk('div', c.type === 'mark' ? 'mark' : 'card ' + c.type); el.dataset.id = c.id;
+  const el = mk('div', cls(c)); el.dataset.id = c.id;
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
-  el.addEventListener('dblclick', e => { if (!RO && !e.target.closest('input,textarea,canvas,button,.dot')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { if (!RO && !e.target.closest('input,textarea,canvas,button,.dot,.rz')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
-  const el = els[c.id]; if (c.type === 'mark') { fn(); return links(); }
+  const el = els[c.id]; if (c.type === 'marker' || c.type === 'context') { fn(); return links(); }
   const w0 = el.offsetWidth, h0 = el.offsetHeight; el.style.transition = 'none'; el.style.width = el.style.height = ''; fn();
   const w1 = el.offsetWidth, h1 = el.offsetHeight;
   if (w0 === w1 && h0 === h1) { el.style.transition = ''; return links(); }
@@ -93,40 +93,91 @@ function morph(c, fn) {
   clearTimeout(el._t); el._t = setTimeout(() => { el.style.transition = el.style.width = el.style.height = ''; el.classList.remove('anim'); links(); }, 320);
   const t0 = performance.now(); (function f() { links(); if (performance.now() - t0 < 330) requestAnimationFrame(f); })();
 }
+const FOLD = ['scene', 'song', 'chars'];
 function setEd(id) {
   if (ed === id) return; const o = ed; ed = id;
   if (o && D(o)) morph(D(o), () => build(els[o], D(o)));
-  if (id) { const c = D(id); morph(c, () => { if (c.type === 'scene' || c.type === 'song') c.open = true; build(els[id], c); }); save(); const i = els[id].querySelector('textarea,input'); if (i) { i.focus(); if (c.type === 'mark') i.select(); } }
+  if (id) { const c = D(id); morph(c, () => { if (FOLD.includes(c.type)) c.open = true; build(els[id], c); }); save(); const i = els[id].querySelector('textarea,input'); if (i) { i.focus(); if (c.type === 'marker') i.select(); } }
 }
 function toggleOpen(c) { morph(c, () => { c.open = !c.open; if (!c.open && ed === c.id) ed = null; build(els[c.id], c); }); save(); }
+function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' + c.id); } L.value = c.len; }
 function build(el, c) {
-  paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E); if (c.type === 'mark') return buildMark(el, c, E);
-  el.innerHTML = ''; const sk = c.type === 'sketch', open = c.open || sk; el.classList.toggle('open', !!c.open && !sk);
-  const hd = mk('div', 'hd'), bd = mk('div', 'bd'), pic = () => E ? drawer(c) : still(c); let t;
-  if (E) { t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; } else t = mk('div', 'tt', c.title || '\u00a0');
-  hd.appendChild(t);
-  if (sk) bd.appendChild(pic());
-  else if (!open) { if (c.text || c.meta) bd.appendChild(mk('div', 'pv', (c.text || c.meta).split('\n')[0])); if (c.sketch && c.img) { const im = mk('img', 'th'); im.src = c.img; im.alt = ''; bd.appendChild(im); } }
-  else {
-    if (c.type === 'song') { if (E) { const m = mk('input', 'meta'); m.value = c.meta || ''; m.placeholder = 'Artist, key, tempo'; m.oninput = () => { c.meta = m.value; save('m' + c.id); }; bd.appendChild(m); } else if (c.meta) bd.appendChild(mk('div', 'nt meta', c.meta)); }
-    if (E) { const ta = mk('textarea'); ta.rows = 5; ta.value = c.text || ''; ta.placeholder = 'Notes'; ta.oninput = () => { c.text = ta.value; save('n' + c.id); }; bd.appendChild(ta); } else if (c.text) bd.appendChild(mk('div', 'nt', c.text));
-    if (c.sketch) bd.appendChild(pic());
+  paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
+  if (c.type === 'marker') return buildMark(el, c, E);
+  const o = { ex: toggleOpen, len: RO ? null : setLen };
+  if (E) {
+    if (c.type !== 'context') { const t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; o.title = t; }
+    if (c.type === 'sketch') o.pic = drawer(c);
+    else if (c.type === 'context') o.body = ctxEd(c);
+    else if (c.type === 'scene') o.body = sceneEd(c);
+    else if (c.type === 'song') o.body = songEd(c);
+    else if (c.type === 'chars') o.body = charsEd(c);
   }
-  el.append(hd, bd);
-  if (!sk) { const ex = mk('button', 'ex'); ex.innerHTML = c.open ? UP : DN; ex.setAttribute('aria-label', c.open ? 'Collapse' : 'Expand'); ex.onclick = () => toggleOpen(c); el.appendChild(ex); }
+  ro(el, c, S, o);
+  if (c.type === 'context' && !RO) el.appendChild(resizer(el, c));
   drag(el, c);
 }
 function buildMark(el, c, E) {
-  el.innerHTML = ''; const dt = () => { const d = mk('span', 'dot'); d.onpointerdown = e => conn(e, c); return d; }; let t;
-  if (E) { t = mk('input'); t.value = c.text; const f = () => { t.style.width = Math.max(4, c.text.length + 2) + 'ch'; }; f(); t.oninput = () => { c.text = t.value; f(); links(); save('t' + c.id); }; } else t = mk('span', 'mt', c.text || '\u00a0');
-  el.append(dt(), t, dt()); drag(el, c);
+  let mid; if (E) { mid = mk('input'); mid.value = c.text; const f = () => { mid.style.width = Math.max(4, c.text.length + 2) + 'ch'; }; f(); mid.oninput = () => { c.text = mid.value; f(); links(); save('t' + c.id); }; }
+  ro(el, c, S, { dot: conn, mid }); drag(el, c);
 }
-function still(c) { const w = mk('div', 'dr'); if (c.img) { const i = mk('img', 'still'); i.src = c.img; i.alt = ''; w.appendChild(i); } else w.appendChild(mk('div', 'still')); return w; }
+
+/* editing bodies: no instructions, just fields and a + rectangle */
+const fld = (k, ph, v, f, key) => { const i = mk('input', k); i.placeholder = ph; i.value = v || ''; i.oninput = () => { f(i.value); save(key); }; return i; };
+const area = (ph, v, rows, f, key) => { const t = mk('textarea'); t.rows = rows; t.placeholder = ph; t.value = v || ''; t.oninput = () => { f(t.value); save(key); }; return t; };
+const plus = fn => { const b = mk('button', 'plus', '+'); b.setAttribute('aria-label', 'Add'); b.onclick = fn; return b; };
+const rmb = fn => { const b = mk('button', 'rm', '×'); b.setAttribute('aria-label', 'Remove'); b.onclick = fn; return b; };
+const rebuild = (c, sel) => { morph(c, () => build(els[c.id], c)); if (sel) { const l = els[c.id].querySelectorAll(sel); if (l.length) l[l.length - 1].focus(); } };
+const chartList = () => { const k = S.cards.find(x => x.type === 'chars'); return k ? k.list : []; };
+function sceneEd(c) {
+  const w = mk('div', 'ed'), bub = mk('div', 'bub'), add = mk('div', 'cadd'), ni = mk('input', 'meta'), dl = mk('datalist'); dl.id = 'dl' + c.id;
+  chartList().forEach(h => { const o = mk('option'); o.value = h.n; dl.appendChild(o); });
+  w.appendChild(fld('meta', 'Set', c.set, v => { c.set = v; }, 's' + c.id));
+  c.chars.forEach((h, i) => { const p = pill(h.n, GC[h.g] || GC.m), x = mk('button', 'px', '×'); x.onclick = () => { c.chars.splice(i, 1); save(); rebuild(c); }; p.appendChild(x); bub.appendChild(p); });
+  if (bub.childNodes.length) w.appendChild(bub);
+  ni.placeholder = 'Character'; ni.setAttribute('list', dl.id); add.append(ni, dl);
+  const addCh = g => { const n = ni.value.trim(); if (!n) return ni.focus(); const m = chartList().find(h => (h.n || '').toLowerCase() === n.toLowerCase()); c.chars.push({ n, g: m ? m.g : g }); save(); rebuild(c, '.cadd input'); };
+  ['m', 'f'].forEach(g => { const b = mk('button', 'gb ' + g); b.title = g === 'm' ? 'Male' : 'Female'; b.setAttribute('aria-label', b.title); b.onclick = () => addCh(g); add.appendChild(b); });
+  ni.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCh('m'); } };
+  w.appendChild(add);
+  c.segs.forEach((g, i) => { const r = mk('div', 'sg'); r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
+  w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, 'input.sh'); }));
+  if (c.sketch) w.appendChild(drawer(c));
+  return w;
+}
+function songEd(c) {
+  const w = mk('div', 'ed'); w.append(fld('meta', 'Artist, key, tempo', c.meta, v => { c.meta = v; }, 'm' + c.id), area('Notes', c.text, 5, v => { c.text = v; }, 'n' + c.id));
+  if (c.sketch) w.appendChild(drawer(c));
+  return w;
+}
+function charsEd(c) {
+  const w = mk('div', 'ed');
+  c.list.forEach((h, i) => {
+    const r = mk('div', 'cr'), top = mk('div', 'crt'), gs = mk('div', 'gs'); r.style.background = GC[h.g] || GC.m;
+    ['m', 'f'].forEach(g => { const b = mk('button', 'gb ' + g + (h.g === g ? ' on' : '')); b.title = g === 'm' ? 'Male' : 'Female'; b.setAttribute('aria-label', b.title); b.onclick = () => { h.g = g; r.style.background = GC[g]; gs.querySelectorAll('.gb').forEach(x => x.classList.toggle('on', x === b)); save(); }; gs.appendChild(b); });
+    top.append(fld('cin cnm', 'Name', h.n, v => { h.n = v; }, 'a' + c.id + i), fld('cin', 'Header', h.h, v => { h.h = v; }, 'b' + c.id + i), gs);
+    r.append(top, area('Notes', h.t, 2, v => { h.t = v; }, 'c' + c.id + i), rmb(() => { c.list.splice(i, 1); save(); rebuild(c); })); w.appendChild(r);
+  });
+  w.appendChild(plus(() => { c.list.push({ n: '', g: 'm', h: '', t: '' }); save(); rebuild(c, '.cnm'); }));
+  return w;
+}
+function ctxEd(c) { const t = mk('textarea'); t.value = c.text || ''; t.oninput = () => { c.text = t.value; save('n' + c.id); }; return t; }
+function resizer(el, c) {
+  const r = mk('div', 'rz');
+  r.onpointerdown = e => {
+    e.stopPropagation(); e.preventDefault(); r.setPointerCapture(e.pointerId); const w0 = c.w, h0 = c.h;
+    r.onpointermove = m => { c.w = Math.max(160, Math.round(w0 + (m.clientX - e.clientX) / S.z)); c.h = Math.max(70, Math.round(h0 + (m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; };
+    r.onpointerup = r.onpointercancel = () => { r.onpointermove = r.onpointerup = r.onpointercancel = null; save(); };
+  };
+  return r;
+}
+// the contents card lists every scene and song, so it re-reads the board whenever anything is saved
+function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
 function drag(el, c) {
   el.onpointerdown = e => {
-    if (RO || e.button === 1 || e.target.closest('input,textarea,canvas,button,.dot')) return;
+    if (RO || e.button === 1 || e.target.closest('input,textarea,canvas,button,.dot,.rz')) return;
     el.setPointerCapture(e.pointerId); el.classList.add('drag');
-    const G = (c.type === 'mark' && e.altKey ? [...grp(c.id)] : [c.id]).map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
+    const G = (c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id]).map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
     el.onpointermove = m => {
       const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY; if (Math.abs(dx) + Math.abs(dy) > 0) mv = true;
       if (e.button === 2 && !rmoved && Math.hypot(dx, dy) > 4) { rmoved = true; hide(); }
@@ -136,7 +187,7 @@ function drag(el, c) {
   };
 }
 
-/* ---------- marks + links ---------- */
+/* ---------- markers + links ---------- */
 function cen(id) { const c = D(id), e = els[id]; return [c.x + e.offsetWidth / 2, c.y + e.offsetHeight / 2]; }
 function links() {
   const sv = $('#lk'); if (!sv) return; let h = '';
@@ -147,7 +198,11 @@ function links() {
 }
 function grp(id) { const s = new Set([id]), q = [id]; while (q.length) { const a = q.pop(); S.links.forEach(([x, y]) => { const o = x === a ? y : y === a ? x : null; if (o && !s.has(o)) { s.add(o); q.push(o); } }); } return s; }
 function recolor(c, col) { grp(c.id).forEach(id => { const m = D(id); m.color = col; paint(els[id], m); }); links(); save(); }
-const under = m => { const e = document.elementFromPoint(m.clientX, m.clientY); return e && e.closest('.mark'); };
+function setKind(c, k) { // title / act: no dots, so any connections are dropped
+  c.kind = k; if (k !== 'marker') S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id);
+  build(els[c.id], c); links(); save();
+}
+const under = m => { const e = document.elementFromPoint(m.clientX, m.clientY); return e && e.closest('.marker.k-marker'); };
 function conn(e, c) {
   if (RO || e.button === 1) return; e.stopPropagation(); e.preventDefault();
   const nw = e.button === 2, d = e.currentTarget; d.setPointerCapture(e.pointerId); let mv = false;
@@ -160,7 +215,7 @@ function conn(e, c) {
   d.onpointerup = m => {
     d.onpointermove = d.onpointerup = null; tmp = null; clr(); const o = under(m), id = o && o.dataset.id;
     if (id && id !== c.id) { if (!S.links.some(([x, y]) => (x === c.id && y === id) || (y === c.id && x === id))) { S.links.push([c.id, id]); recolor(D(id), c.color); } else links(); }
-    else if (nw && mv) { const [x, y] = wpt(m), n = addCard('mark', x, y, { color: c.color, size: c.size || 2 }, 1), q = els[n.id]; n.x = Math.round(x - q.offsetWidth / 2); n.y = Math.round(y - q.offsetHeight / 2); q.style.left = n.x + 'px'; q.style.top = n.y + 'px'; S.links.push([c.id, n.id]); links(); }
+    else if (nw && mv) { const [x, y] = wpt(m), n = addCard('marker', x, y, { color: c.color, sz: msz(c) }, 1), q = els[n.id]; n.x = Math.round(x - q.offsetWidth / 2); n.y = Math.round(y - q.offsetHeight / 2); q.style.left = n.x + 'px'; q.style.top = n.y + 'px'; S.links.push([c.id, n.id]); links(); }
     else links();
     save();
   };
@@ -200,41 +255,54 @@ function flood(g, x, y, col) {
 }
 
 /* ---------- actions + menus ---------- */
+const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: '', chars: 'Characters', toc: 'Table of Contents' };
+function syncAdd() { ['chars', 'toc'].forEach(t => { const has = !!S && S.cards.some(c => c.type === t); document.querySelectorAll(`[data-add="${t}"]`).forEach(b => { b.hidden = has; }); }); }
 function addCard(type, x, y, props, quiet) {
+  if ((type === 'chars' || type === 'toc') && S.cards.some(c => c.type === type)) return; // only one of each
   const n = S.cards.filter(c => c.type === type).length + 1, R = vp.getBoundingClientRect(), j = (S.cards.length % 6) * 22, z = S.z;
-  const c = { id: uid(), type, x: Math.round(x != null ? x : (R.width / 2 - S.px) / z - 150 + j - 60), y: Math.round(y != null ? y : (R.height / 2 - S.py) / z - 120 + j - 60), z: ++zTop, color: DEF[type],
-    title: { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', mark: '' }[type] + (type === 'mark' ? '' : n), text: type === 'mark' ? 'Mark' : '', meta: '', open: false, sketch: false, img: null, size: 2 };
-  Object.assign(c, props || {}); S.cards.push(c); addEl(c); links(); save(); if (!quiet) setEd(c.id); return c;
+  const c = { id: uid(), type, x: Math.round(x != null ? x : (R.width / 2 - S.px) / z - 190 + j - 60), y: Math.round(y != null ? y : (R.height / 2 - S.py) / z - 120 + j - 60), z: ++zTop, color: DEF[type],
+    title: NAMES[type] + (/^(scene|song|sketch)$/.test(type) ? n : ''), text: type === 'marker' ? 'Marker' : '', meta: '', open: false, sketch: false, img: null, size: 2 };
+  Object.assign(c, props || {}); norm({ cards: [c] }); S.cards.push(c); addEl(c); links(); syncAdd(); save(); if (!quiet) setEd(c.id); return c;
 }
-function delCard(c) { if (ed === c.id) ed = null; S.cards = S.cards.filter(x => x !== c); S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); els[c.id].remove(); delete els[c.id]; links(); save(); }
-function dup(c) { const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
+function delCard(c) { if (ed === c.id) ed = null; S.cards = S.cards.filter(x => x !== c); S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); els[c.id].remove(); delete els[c.id]; links(); syncAdd(); save(); }
+function dup(c) { if (c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
 function hide() { cm.style.display = 'none'; }
 function menu(x, y, items) {
   cm.innerHTML = ''; items.forEach(it => {
     if (it === '-') { cm.appendChild(mk('hr')); return; }
     if (it.colors) { const r = mk('div', 'sw'); PAL.forEach(p => { const b = mk('button', 's' + (p === it.cur ? ' on' : '')); b.style.background = p; b.setAttribute('aria-label', p); b.onclick = () => { it.f(p); hide(); }; r.appendChild(b); }); const ci = mk('input'); ci.type = 'color'; ci.value = it.cur; ci.title = 'Custom'; ci.oninput = () => it.f(ci.value); r.appendChild(ci); cm.appendChild(r); return; }
-    if (it.sizes) { const r = mk('div', 'sz'); [['S', 1], ['M', 2], ['L', 3]].forEach(([l, v]) => { const b = mk('button', v === it.cur ? 'on' : '', l); b.onclick = () => { it.f(v); hide(); }; r.appendChild(b); }); cm.appendChild(r); return; }
+    if (it.slider) { const r = mk('div', 'sl'), i = mk('input'); i.type = 'range'; i.min = it.min; i.max = it.max; i.value = it.cur; i.setAttribute('aria-label', it.slider); i.oninput = () => it.f(+i.value); r.append(mk('span', 0, it.slider), i); cm.appendChild(r); return; }
+    if (it.kinds) { const r = mk('div', 'sz'); [['Marker', 'marker'], ['Title', 'title'], ['Act', 'act']].forEach(([l, v]) => { const b = mk('button', v === it.cur ? 'on' : '', l); b.onclick = () => { it.f(v); hide(); }; r.appendChild(b); }); cm.appendChild(r); return; }
     const b = mk('button', 'mi' + (it.danger ? ' dg' : ''), it.l); b.onclick = () => { hide(); it.f(); }; cm.appendChild(b);
   });
   cm.style.display = 'block'; cm.style.left = Math.max(4, Math.min(x, innerWidth - cm.offsetWidth - 8)) + 'px'; cm.style.top = Math.max(4, Math.min(y, innerHeight - cm.offsetHeight - 8)) + 'px';
 }
 function ctx(x, y, t) {
   if (RO || !t.closest || t.closest('.dot')) return;
-  const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.mark');
+  const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.marker');
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
   if (el) {
     const c = D(el.dataset.id), E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
-    if (c.type === 'mark') return menu(x, y, [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) }, { sizes: 1, cur: c.size || 2, f: v => { c.size = v; paint(els[c.id], c); links(); save(); } }, '-',
-      { l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } }, { l: 'Duplicate', f: () => dup(c) }, { l: 'Delete', danger: 1, f: () => delCard(c) }]);
+    if (c.type === 'marker') {
+      const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
+        { slider: 'Size', min: 10, max: 48, cur: msz(c), f: v => { c.sz = v; paint(els[c.id], c); links(); save('z' + c.id); } },
+        { kinds: 1, cur: c.kind, f: v => setKind(c, v) }];
+      if (c.kind === 'act') m.push({ slider: 'Line', min: 40, max: 600, cur: c.drop || 160, f: v => { c.drop = v; paint(els[c.id], c); save('d' + c.id); } });
+      m.push('-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
+      m.push({ l: 'Duplicate', f: () => dup(c) }, { l: 'Delete', danger: 1, f: () => delCard(c) });
+      return menu(x, y, m);
+    }
     const it = [eb];
-    if (c.type !== 'sketch') {
-      it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
+    if (FOLD.includes(c.type)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
+    if (c.type === 'scene' || c.type === 'song') {
       it.push({ l: c.sketch ? 'Remove sketch' : 'Add sketch', f: () => { if (c.sketch) { c.sketch = false; c.img = null; morph(c, () => build(els[c.id], c)); } else { c.sketch = true; c.open = true; if (ed === c.id) morph(c, () => build(els[c.id], c)); else setEd(c.id); } save(); } });
     }
-    it.push({ colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; build(els[c.id], c); save(); } }, '-', { l: 'Duplicate', f: () => dup(c) }, { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }, { l: 'Delete', danger: 1, f: () => delCard(c) });
+    it.push({ colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; build(els[c.id], c); save(); } }, '-', ...(c.type === 'chars' || c.type === 'toc' ? [] : [{ l: 'Duplicate', f: () => dup(c) }]), { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }, { l: 'Delete', danger: 1, f: () => delCard(c) });
     return menu(x, y, it);
   }
-  menu(x, y, [{ l: 'Add scene', f: () => addCard('scene', wx, wy) }, { l: 'Add song', f: () => addCard('song', wx, wy) }, { l: 'Add sketch', f: () => addCard('sketch', wx, wy) }, { l: 'Add mark', f: () => addCard('mark', wx, wy) }, '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
+  const has = t => S.cards.some(c => c.type === t), at = ty => () => addCard(ty, wx, wy);
+  menu(x, y, [{ l: 'Add scene', f: at('scene') }, { l: 'Add song', f: at('song') }, { l: 'Add sketch', f: at('sketch') }, { l: 'Add marker', f: at('marker') }, { l: 'Add context', f: at('context') },
+    ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
 }
 
 /* ---------- input wiring ---------- */

@@ -39,6 +39,6 @@ export const setPublic = (id, v) => sb.from('stories').update({ is_public: v }).
 export const ownerName = id => sb.rpc('story_owner', { sid: id }).then(ck);
 
 /* comments */
-export const listComments = id => sb.from('comments').select('id,user_id,author_name,body,created_at,card,ax,ay').eq('story_id', id).order('created_at', { ascending: true }).then(ck);
-export const addComment = (story_id, author_name, body, a = {}) => sb.from('comments').insert({ story_id, author_name, body, card: a.card || null, ax: a.ax ?? null, ay: a.ay ?? null }).then(ck);
+export const listComments = id => sb.from('comments').select('*').eq('story_id', id).order('created_at', { ascending: true }).then(ck);
+export const addComment = (story_id, author_name, body, a = {}) => sb.from('comments').insert({ story_id, author_name, body, card: a.card || null, ax: a.ax ?? null, ay: a.ay ?? null, ...(a.parent ? { parent: a.parent } : {}) }).then(ck);
 export const deleteComment = id => sb.from('comments').delete().eq('id', id).then(ck);

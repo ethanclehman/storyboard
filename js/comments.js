@@ -1,5 +1,5 @@
 import { listComments, addComment, deleteComment, ownerName, nice } from './supa.js';
-import { mk } from './consts.js';
+import { mk } from './consts.js?v=13';
 
 const $ = s => document.querySelector(s), touch = matchMedia('(pointer:coarse)').matches;
 
@@ -8,7 +8,8 @@ const $ = s => document.querySelector(s), touch = matchMedia('(pointer:coarse)')
    A note anchored to a card/marker stores an offset from it and follows it when it moves. */
 export function initComments(ctx) {
   const { vp, world } = ctx, cp = $('#cp'), cl = $('#cl'), note = $('#cnote'), cn = $('#cn'), cb = $('#cb'), mb = $('#cmode'), layer = mk('div', 'cnl');
-  let rows = [], mode = false, openId = null, first = true, sheet = null, lastSid = null;
+  let rows = [], mode = false, openId = null, first = true, sheet = null, lastSid = null, sig = '';
+  const KIND = { chars: 'character chart', toc: 'table of contents' }, label = el => el.classList.contains('marker') ? 'marker' : (KIND[el.classList[1]] || el.classList[1]);
   try { cn.value = localStorage.getItem('sb:guest') || ''; } catch (e) { /* ignore */ }
   const mine = r => { const me = ctx.me(); return !!me && (r.user_id === me.id || ctx.owner()); };
   const verb = touch ? 'Tap' : 'Click';
@@ -23,32 +24,59 @@ export function initComments(ctx) {
   }
   function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } unpop(); if (vvOff) { vvOff(); vvOff = null; } }
 
+  /* A note on a card sits beside it, joined to the spot you commented on by a thin line. Notes on the same side stack so they never overlap. */
   function place() {
     if (!layer.isConnected) world.appendChild(layer);
+    const svg = layer.querySelector('.cln'), G = {}, out = [], GAP = 26;
     layer.querySelectorAll('.cnote').forEach(el => {
       const r = rows.find(x => x.id === el.dataset.id); if (!r) return;
-      let bx = 0, by = 0;
-      if (r.card) { const p = ctx.pos(r.card); if (!p) { el.hidden = true; return; } [bx, by] = p; }
-      el.hidden = false; el.style.left = bx + r.ax + 'px'; el.style.top = by + r.ay + 'px';
+      if (!r.card) { el.hidden = false; el.style.left = r.ax + 'px'; el.style.top = r.ay + 'px'; return; }
+      const p = ctx.pos(r.card), ce = world.querySelector('[data-id="' + CSS.escape(r.card) + '"]');
+      if (!p || !ce) { el.hidden = true; return; }
+      el.hidden = false; const w = ce.offsetWidth, side = r.ax > w / 2 ? 1 : -1;
+      (G[r.card + side] = G[r.card + side] || []).push({ el, r, p, w, side });
     });
+    Object.values(G).forEach(L => {
+      L.sort((a, b) => a.r.ay - b.r.ay); let bottom = -1e9;
+      L.forEach(({ el, r, p, w, side }) => {
+        const nw = el.offsetWidth, nh = el.offsetHeight, ax = p[0] + r.ax, ay = p[1] + r.ay;
+        const x = side > 0 ? p[0] + w + GAP : p[0] - GAP - nw, y = Math.max(ay - 12, bottom + 6);
+        el.style.left = x + 'px'; el.style.top = y + 'px'; bottom = y + nh;
+        out.push(`<line x1="${ax}" y1="${ay}" x2="${side > 0 ? x : x + nw}" y2="${y + Math.min(14, nh / 2)}"/><circle cx="${ax}" cy="${ay}" r="2.5"/>`);
+      });
+    });
+    if (svg) svg.innerHTML = out.join('');
   }
   document.addEventListener('sb:moved', place);
 
   function draw() {
-    cl.innerHTML = ''; layer.innerHTML = '';
+    cl.innerHTML = ''; layer.innerHTML = '<svg class="cln"></svg>';
     $('#cbtn').textContent = 'Comments' + (rows.length ? ' (' + rows.length + ')' : '');
     if (!rows.length) cl.appendChild(mk('div', 'cempty', 'No comments yet'));
-    rows.forEach(r => {
-      const when = new Date(r.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-      const del = () => mk('button', 'cdel', '✕'), kill = async () => { try { await deleteComment(r.id); reload(); } catch (e) { note.textContent = nice(e); } };
-      const d = mk('div', 'c1'), h = mk('div', 'ch');
-      h.append(mk('b', 0, r.author_name), mk('span', 'ct', when));
-      if (mine(r)) { const x = del(); x.setAttribute('aria-label', 'Delete comment'); x.onclick = kill; h.appendChild(x); }
+    const kids = id => rows.filter(r => r.parent === id), when = r => new Date(r.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    const kill = r => async () => { try { await deleteComment(r.id); reload(); } catch (e) { note.textContent = nice(e); } };
+    const entry = (r, rep) => {
+      const d = mk('div', 'c1' + (rep ? ' rep' : '')), h = mk('div', 'ch');
+      h.append(mk('b', 0, r.author_name), mk('span', 'ct', when(r)));
+      if (mine(r)) { const x = mk('button', 'cdel', '✕'); x.setAttribute('aria-label', 'Delete comment'); x.onclick = kill(r); h.appendChild(x); }
       d.append(h, mk('div', 'cbody', r.body)); cl.appendChild(d);
+    };
+    rows.filter(r => !r.parent).forEach(r => {
+      entry(r, false); kids(r.id).forEach(k => entry(k, true));
       if (r.ax == null) return;
-      const open = openId === r.id, n = mk('div', 'cnote' + (open ? ' open' : '')); n.dataset.id = r.id;
+      const open = openId === r.id, ks = kids(r.id), n = mk('div', 'cnote' + (open ? ' open' : '')); n.dataset.id = r.id;
       n.append(mk('b', 0, open ? r.author_name : r.author_name.replace(/ \(guest\)$/, '')), mk('div', 'cb', r.body)); // “(guest)” only when expanded
-      if (open) { n.appendChild(mk('div', 'ct', when)); if (mine(r)) { const x = mk('button', 'cdel', 'Delete'); x.onclick = kill; n.appendChild(x); } }
+      if (!open && ks.length) n.appendChild(mk('span', 'rc', ks.length + (ks.length === 1 ? ' reply' : ' replies')));
+      if (open) {
+        n.appendChild(mk('div', 'ct', when(r)));
+        ks.forEach(k => { // replies live in the same bubble, each under a dividing line
+          const q = mk('div', 'rp'); q.append(mk('b', 0, k.author_name.replace(/ \(guest\)$/, '')), mk('div', 'cb', k.body), mk('div', 'ct', when(k)));
+          if (mine(k)) { const x = mk('button', 'cdel', 'Delete'); x.onclick = kill(k); q.appendChild(x); }
+          n.appendChild(q);
+        });
+        const rb = mk('button', 'rpl', 'Reply'); rb.onclick = () => { const b = n.getBoundingClientRect(); compose(b.left, b.bottom - 24, null, r); }; n.appendChild(rb);
+        if (mine(r)) { const x = mk('button', 'cdel', 'Delete'); x.onclick = kill(r); n.appendChild(x); }
+      }
       n.onclick = e => { if (e.target.closest('button')) return; openId = open ? null : r.id; draw(); };
       layer.appendChild(n);
     });
@@ -57,8 +85,8 @@ export function initComments(ctx) {
 
   async function reload() {
     const sid = ctx.sid(); if (!sid) return;
-    if (sid !== lastSid) { lastSid = sid; rows = []; openId = null; draw(); }
-    try { rows = await listComments(sid); note.textContent = ''; draw(); } catch (e) { note.textContent = nice(e); }
+    if (sid !== lastSid) { lastSid = sid; rows = []; openId = null; sig = ''; draw(); }
+    try { const nr = await listComments(sid), sg = JSON.stringify(nr.map(r => [r.id, r.body, r.parent])); note.textContent = ''; rows = nr; if (sg !== sig) { sig = sg; draw(); } } catch (e) { note.textContent = nice(e); }
     if (first) { first = false; if (mb) mb.hidden = useHold(); if (ctx.invited()) { if (!useHold()) setMode(true); invite(); } }
   }
 
@@ -108,7 +136,7 @@ export function initComments(ctx) {
   function closeHold() { clearTimeout(hmT); if (hm) { hm.remove(); hm = null; if (!sheet) unpop(); } }
   function holdAt(x, y, tg) {
     closeHold(); closeSheet();
-    const el = tg.closest('.card,.mark');
+    const el = tg.closest('.card,.marker');
     if (el) pop(el); else { const r = mk('div', 'cring'); r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 500); }
     haptic();
     hm = mk('button', 0, 'Add comment'); hm.id = 'hm';
@@ -129,15 +157,15 @@ export function initComments(ctx) {
   document.addEventListener('pointerdown', e => { if (hm && !e.target.closest('#hm')) closeHold(); }, true);
   vp.addEventListener('contextmenu', e => { if (useHold()) e.preventDefault(); });
 
-  function compose(cx, cy, tg) {
+  function compose(cx, cy, tg, reply) {
     closeSheet();
     const me = ctx.me(), R = vp.getBoundingClientRect(), v = ctx.view(), wx = (cx - R.left - v.px) / v.z, wy = (cy - R.top - v.py) / v.z;
-    const el = tg.closest('.card,.mark'), id = el && el.dataset.id, p = id && ctx.pos(id);
-    const a = p ? { card: id, ax: Math.round(wx - p[0]), ay: Math.round(wy - p[1]) } : { card: null, ax: Math.round(wx), ay: Math.round(wy) };
+    const el = !reply && tg.closest('.card,.marker'), id = el && el.dataset.id, p = id && ctx.pos(id);
+    const a = reply ? { card: reply.card, ax: reply.ax, ay: reply.ay, parent: reply.id } : p ? { card: id, ax: Math.round(wx - p[0]), ay: Math.round(wy - p[1]) } : { card: null, ax: Math.round(wx), ay: Math.round(wy) };
     const name = me ? (me.user_metadata && me.user_metadata.username) || 'user' : cn.value.trim();
     const s = sheet = mk('form'), nm = mk('input'), ta = mk('textarea'), row = mk('div', 'row'), x = mk('button', 0, 'Cancel'), ok = mk('button', 'pri', 'Post'), er = mk('div', 'cerr'), as = mk('div', 'cas');
     s.id = 'cc'; x.type = 'button'; ok.type = 'submit';
-    s.appendChild(mk('div', 'cct', p ? 'Comment on this ' + (el.classList.contains('mark') ? 'marker' : el.classList[1]) : 'Comment on the board'));
+    s.appendChild(mk('div', 'cct', reply ? 'Reply to ' + reply.author_name.replace(/ \(guest\)$/, '') : p ? 'Comment on this ' + label(el) : 'Comment on the board'));
     nm.placeholder = 'Your name'; nm.maxLength = 30; nm.value = name; nm.setAttribute('autocomplete', 'nickname');
     if (!name) s.appendChild(nm); // first time only: ask for a name
     else { // name already known: go straight to the comment box
@@ -145,7 +173,7 @@ export function initComments(ctx) {
       if (!me) { const ch = mk('button', 'clk', 'Change'); ch.type = 'button'; ch.onclick = () => { as.replaceWith(nm); nm.focus(); }; as.append(' · ', ch); }
       s.appendChild(as);
     }
-    ta.placeholder = 'Add a comment'; ta.rows = 3; ta.maxLength = 1000; row.append(x, ok); s.append(ta, er, row);
+    ta.placeholder = reply ? 'Add a reply' : 'Add a comment'; ta.rows = 3; ta.maxLength = 1000; row.append(x, ok); s.append(ta, er, row);
     s.style.left = Math.max(8, Math.min(cx + 10, innerWidth - 316)) + 'px'; s.style.top = Math.max(8, Math.min(cy + 10, innerHeight - 240)) + 'px';
     x.onclick = closeSheet;
     s.onsubmit = async e => {
@@ -155,7 +183,7 @@ export function initComments(ctx) {
       if (!nn) { er.textContent = 'Enter a name'; nm.focus(); return; }
       if (!me) { cn.value = nn; try { localStorage.setItem('sb:guest', nn); } catch (z) { /* ignore */ } }
       ok.disabled = true;
-      try { await addComment(ctx.sid(), nn, body, a); closeSheet(); await reload(); } catch (z) { er.textContent = nice(z); ok.disabled = false; }
+      try { await addComment(ctx.sid(), nn, body, a); if (reply) openId = reply.id; closeSheet(); await reload(); } catch (z) { er.textContent = nice(z); ok.disabled = false; }
     };
     document.body.appendChild(s); if (el) pop(el);
     const vv = window.visualViewport; // lift the sheet above the on-screen keyboard
