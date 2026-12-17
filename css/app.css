@@ -36,8 +36,6 @@ body.ro .hd,body.ro .marker{cursor:default}
 input.tt{background:rgba(255,255,255,.22);border-radius:6px;padding:2px 8px;margin:-2px 0;outline:0}
 .bd{padding:12px 16px 14px}
 .bd:empty{display:none}
-.card.anim .bd{animation:fi .32s ease}
-@keyframes fi{from{opacity:0}to{opacity:1}}
 .bd textarea,.bd .meta{display:block;width:100%;border:0;border-bottom:1px solid #dadce0;background:transparent;font:400 15.5px/1.5 Roboto,sans-serif;color:#202124;padding:6px 0;resize:vertical;outline:0;border-radius:0}
 .bd textarea:focus,.bd .meta:focus{border-bottom:2px solid var(--c);padding-bottom:5px}
 .bd .meta{margin-bottom:8px}
@@ -58,8 +56,8 @@ input.len:focus{opacity:1;box-shadow:0 0 0 2px var(--c)}
 .pl{display:inline-flex;align-items:center;gap:5px;color:#fff;font:500 13.5px/1 Roboto,sans-serif;padding:5px 11px;border-radius:999px}
 .px{border:0;background:none;color:inherit;cursor:pointer;padding:0;font-size:15px;line-height:1;opacity:.85}
 .segs{display:flex;flex-direction:column;gap:9px}
-.sh{font:500 16px/1.4 Roboto,sans-serif}
-.sn{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;margin:2px 0 0 14px;color:#3c4043}
+.sh{font:450 16px/1.4 Roboto,sans-serif}
+.sn{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;margin:2px 0 0 14px;color:#5f6368}
 .sg{position:relative;padding-left:17px}
 .sg::before{content:'';position:absolute;left:3px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--c)}
 .sg textarea{width:calc(100% - 14px);margin-left:14px;font-size:14px}
@@ -90,11 +88,12 @@ input.sh:focus{border-bottom:2px solid var(--c)}
 .toc{display:flex;flex-direction:column;gap:7px}
 .tr{display:flex;align-items:center;gap:8px;font:500 16px/1.35 Roboto,sans-serif;padding:3px 0 3px 10px;border-left:4px solid #ccc;cursor:pointer}
 .tr:hover{background:#f1f3f4}
-.tr .ts{flex:none;min-width:42px;font:400 13px Roboto,sans-serif;color:#5f6368;font-variant-numeric:tabular-nums}
+.tr .ts{flex:none;margin-left:auto;padding-left:8px;font:400 12px Roboto,sans-serif;letter-spacing:-.2px;color:#80868b;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tr .ico svg{display:block;width:14px;height:14px}
-.tr .tn{min-width:0}
+.tr .tn{min-width:0;flex:0 1 auto}
 .ta{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font:700 13px Roboto,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#202124}
-.ta::after{content:'';flex:1;height:2px;background:var(--c)}
+.ta i{flex:1;height:2px;background:var(--c)}
+.ta em{flex:none;font:400 12px Roboto,sans-serif;letter-spacing:-.2px;font-style:normal;text-transform:none;color:#80868b;font-variant-numeric:tabular-nums}
 .tot{display:flex;justify-content:space-between;margin-top:6px;padding-top:9px;border-top:1px solid #dadce0;font:500 14px Roboto,sans-serif;color:#3c4043}
 .tot b{font-weight:700;font-variant-numeric:tabular-nums}
 /* context box */
@@ -205,3 +204,19 @@ body.cmode #vp,body.cmode .card,body.cmode .marker,body.cmode .hd{cursor:crossha
 .ib h2{margin:0 0 6px;font-size:20px;font-weight:500}
 .ib p{margin:0 0 6px}.ib ol{padding-left:20px;line-height:1.55;margin:8px 0 16px}
 .ib button{font:500 14px Roboto,sans-serif;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;width:100%}
+
+/* squash/expand instead of fading: collapsed content sits in a 0-height grid row that opens with the card */
+.xw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.2,0,0,1)}
+.xw>.xi{overflow:hidden;min-height:0}
+.card.open .xw{grid-template-rows:1fr}
+.card:not(.open) .bd.hm,.card:not(.open) .sg.nh{display:none}
+.card.scene:not(.open) .dr,.card.song:not(.open) .dr,.card.scene.open .th,.card.song.open .th{display:none}
+.card:not(.open) input.len{pointer-events:none}
+/* grey bubble dropdowns in the scene/song editor */
+.pl.gry{background:#9aa0a6;color:#fff}
+select.pl.gry{appearance:none;-webkit-appearance:none;border:0;cursor:pointer;max-width:160px;outline:0}
+select.pl.gry option{color:#202124;background:#fff}
+.pl.cf{gap:6px;padding:3px 6px 3px 4px}
+.pl.cf input{width:96px;background:rgba(255,255,255,.28);border:0;border-radius:999px;color:#fff;font:500 13.5px Roboto,sans-serif;padding:3px 9px;outline:0}
+.pl.cf input::placeholder{color:rgba(255,255,255,.8)}
+.pl.cf .gb{width:18px;height:18px}
