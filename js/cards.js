@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, GC, SETC, mk, ink } from './consts.js?v=14';
+import { DEF, MS, UP, DN, NOTE, GC, SETC, mk, ink } from './consts.js?v=15';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -31,6 +31,13 @@ export function paintEl(el, c) {
   if (c.type === 'context') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
 }
 
+// content that grows/squashes with the card (grid-rows trick) instead of fading in and out
+const wrap = n => { const w = mk('div', 'xw'), i = mk('div', 'xi'); i.appendChild(n); w.appendChild(i); return w; };
+export function setOpen(el, c) {
+  el.classList.toggle('open', !!c.open);
+  const ex = el.querySelector('.ex'); if (ex) { ex.innerHTML = c.open ? UP : DN; ex.setAttribute('aria-label', c.open ? 'Collapse' : 'Expand'); }
+  const L = el.querySelector('input.len'); if (L) L.tabIndex = c.open ? 0 : -1;
+}
 export const pill = (t, bg) => { const p = mk('span', 'pl', t || '\u00a0'); p.style.background = bg; return p; };
 
 // Scenes, songs and act markers in reading order: columns left to right, cards stacked in a column top to bottom.
@@ -43,19 +50,23 @@ export function timeline(S) {
     const l = cols[cols.length - 1], x = cx(c);
     if (l && x - l.x0 < 190) l.items.push(c); else cols.push({ x0: x, items: [c] });
   });
-  let t = 0;
-  const rows = cols.flatMap(l => l.items.sort((a, b) => a.y - b.y)).map(c => { if (c.type === 'marker') return { c, act: true }; const r = { c, t }; t += secs(c.len); return r; });
+  let t = 0, act = null;
+  const rows = cols.flatMap(l => l.items.sort((a, b) => a.y - b.y)).map(c => {
+    if (c.type === 'marker') return (act = { c, act: true, dur: 0 });
+    const l = secs(c.len); t += l; if (act) act.dur += l; return { c, l, e: t };
+  });
   return { rows, total: t };
 }
+const f = n => hms(n, n >= 3600);
 export function tocList(S) {
-  const { rows, total } = timeline(S), h = total >= 3600, w = mk('div', 'toc');
-  rows.forEach(({ c, act, t }) => {
-    if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.appendChild(mk('span', 0, c.text || 'Act')); w.appendChild(d); return; }
-    const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c); r.appendChild(mk('span', 'ts', hms(t, h)));
+  const { rows, total } = timeline(S), w = mk('div', 'toc');
+  rows.forEach(({ c, act, dur, l, e }) => {
+    if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.append(mk('span', 0, c.text || 'Act'), mk('i'), mk('em', 0, f(dur))); w.appendChild(d); return; }
+    const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c);
     if (c.type === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; r.appendChild(i); }
-    r.appendChild(mk('span', 'tn', c.title || '\u00a0')); w.appendChild(r);
+    r.append(mk('span', 'tn', c.title || '\u00a0'), mk('span', 'ts', f(l) + ' / ' + f(e))); w.appendChild(r);
   });
-  if (rows.some(r => !r.act)) { const f = mk('div', 'tot'); f.append(mk('span', 0, 'Total running time'), mk('b', 0, hms(total, h))); w.appendChild(f); }
+  if (rows.some(r => !r.act)) { const t = mk('div', 'tot'); t.append(mk('span', 0, 'Total running time'), mk('b', 0, f(total))); w.appendChild(t); }
   return w;
 }
 
@@ -78,22 +89,22 @@ function bubbles(c) {
   arr(c.chars).forEach(h => w.appendChild(pill(h.n, GC[h.g] || GC.m)));
   return w.childNodes.length ? w : null;
 }
-function segs(c, open) {
+function segs(c) {
   const w = mk('div', 'segs');
   arr(c.segs).forEach(s => {
-    if (!s.h && (!open || !s.t)) return;
-    const g = mk('div', 'sg'); g.appendChild(mk('div', 'sh', s.h || '\u00a0'));
-    if (open && s.t) g.appendChild(mk('div', 'sn', s.t));
+    if (!s.h && !s.t) return;
+    const g = mk('div', 'sg' + (s.h ? '' : ' nh')); g.appendChild(mk('div', 'sh', s.h || '\u00a0'));
+    if (s.t) g.appendChild(wrap(mk('div', 'sn', s.t)));
     w.appendChild(g);
   });
   return w.childNodes.length ? w : null;
 }
-function chart(c, open) {
+function chart(c) {
   const w = mk('div', 'chl');
   arr(c.list).forEach(h => {
     const r = mk('div', 'cr'), t = mk('div', 'crt'); r.style.background = GC[h.g] || GC.m;
     t.appendChild(mk('b', 0, h.n || '\u00a0')); if (h.h) t.appendChild(mk('span', 0, h.h));
-    r.appendChild(t); if (open && h.t) r.appendChild(mk('div', 'crn', h.t));
+    r.appendChild(t); if (h.t) r.appendChild(wrap(mk('div', 'crn', h.t)));
     w.appendChild(r);
   });
   return w;
@@ -106,7 +117,7 @@ function foot(el, c, o) {
   }
   if (t === 'scene' || t === 'song') {
     let L;
-    if (o.len) { L = mk('input', 'len'); L.value = c.len; L.maxLength = 5; L.setAttribute('aria-label', 'Length (minutes:seconds)'); L.oninput = () => { L.value = L.value.replace(/[^0-9:]/g, ''); }; L.onchange = () => o.len(c, L); L.onkeydown = e => { if (e.key === 'Enter') L.blur(); }; }
+    if (o.len) { L = mk('input', 'len'); L.value = c.len; L.maxLength = 5; L.setAttribute('aria-label', 'Length (minutes:seconds)'); L.tabIndex = c.open ? 0 : -1; L.onfocus = () => { if (!c.open) L.blur(); }; L.oninput = () => { L.value = L.value.replace(/[^0-9:]/g, ''); }; L.onchange = () => o.len(c, L); L.onkeydown = e => { if (e.key === 'Enter') L.blur(); }; }
     else L = mk('div', 'len', c.len);
     f.appendChild(L);
   }
@@ -125,11 +136,14 @@ export function ro(el, c, S, o = {}) {
   if (o.body) bd.appendChild(o.body);
   else if (sk) bd.appendChild(o.pic || still(c));
   else {
-    if (t === 'scene' || t === 'song') { const b = open && bubbles(c), s = segs(c, open); if (b) bd.appendChild(b); if (s) bd.appendChild(s); }
+    if (t === 'scene' || t === 'song') {
+      const b = bubbles(c), s = segs(c); if (b) bd.appendChild(wrap(b)); if (s) bd.appendChild(s);
+      if (!arr(c.segs).some(g => g.h) && !(c.sketch && c.img)) bd.classList.add('hm'); // nothing to show while collapsed
+    }
     else if (t === 'context') bd.appendChild(mk('div', 'ctx', c.text || ''));
-    else if (t === 'chars') bd.appendChild(chart(c, open));
+    else if (t === 'chars') bd.appendChild(chart(c));
     else if (t === 'toc') bd.appendChild(tocList(S));
-    if (c.sketch && (t === 'scene' || t === 'song')) { if (!open) { const i = img('th'); if (i) bd.appendChild(i); } else bd.appendChild(o.pic || still(c)); }
+    if (c.sketch && (t === 'scene' || t === 'song')) { const i = img('th'); if (i) bd.appendChild(i); bd.appendChild(o.pic || still(c)); }
   }
   el.append(hd, bd); foot(el, c, o);
 }

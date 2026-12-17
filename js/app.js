@@ -1,9 +1,9 @@
-import { nz, T, PAL, DEF, GC, mk, uid } from './consts.js?v=14';
-import { norm, cls, msz, paintEl as paint, ro, still, pill, tocList, fixLen } from './cards.js?v=14';
+import { nz, T, PAL, DEF, GC, SETC, mk, uid } from './consts.js?v=15';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen } from './cards.js?v=15';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=14';
-import { exportStory, readImport, pickFile } from './io.js?v=14';
+import { initComments } from './comments.js?v=15';
+import { exportStory, readImport, pickFile } from './io.js?v=15';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -75,12 +75,13 @@ const vc = () => { const R = vp.getBoundingClientRect(); return [R.left + R.widt
 const wpt = m => { const R = vp.getBoundingClientRect(); return [(m.clientX - R.left - S.px) / S.z, (m.clientY - R.top - S.py) / S.z]; };
 
 /* ---------- cards ---------- */
-function render() { world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
+let wasOpen = {}; // card open/closed state from before it was put into editing
+function render() { wasOpen = {}; world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
 function addEl(c) {
   const el = mk('div', cls(c)); el.dataset.id = c.id;
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
-  el.addEventListener('dblclick', e => { if (!RO && !e.target.closest('input,textarea,canvas,button,.dot,.rz')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { if (!RO && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
@@ -94,12 +95,21 @@ function morph(c, fn) {
   const t0 = performance.now(); (function f() { links(); if (performance.now() - t0 < 330) requestAnimationFrame(f); })();
 }
 const FOLD = ['scene', 'song', 'chars'];
+let lastCol = {}; try { lastCol = JSON.parse(localStorage.getItem('sb:lc') || '{}') || {}; } catch (e) { lastCol = {}; }
+const defCol = k => /^#[0-9a-f]{6}$/i.test(lastCol[k]) ? lastCol[k] : (DEF[k] || DEF.marker); // new things start in the colour last used for that feature
+const ckey = c => c.type === 'marker' ? c.kind : c.type;
+const remember = c => { lastCol[ckey(c)] = c.color; try { localStorage.setItem('sb:lc', JSON.stringify(lastCol)); } catch (e) { /* ignore */ } };
 function setEd(id) {
   if (ed === id) return; const o = ed; ed = id;
-  if (o && D(o)) morph(D(o), () => build(els[o], D(o)));
-  if (id) { const c = D(id); morph(c, () => { if (FOLD.includes(c.type)) c.open = true; build(els[id], c); }); save(); const i = els[id].querySelector('textarea,input'); if (i) { i.focus(); if (c.type === 'marker') i.select(); } }
+  if (o && D(o)) { const c = D(o); if (o in wasOpen) { c.open = wasOpen[o]; delete wasOpen[o]; save(); } morph(c, () => build(els[o], c)); } // leaving edit puts it back the way it was
+  if (id) { const c = D(id); morph(c, () => { if (FOLD.includes(c.type)) { wasOpen[id] = !!c.open; c.open = true; } build(els[id], c); }); save(); const i = els[id].querySelector('textarea,input'); if (i) { i.focus(); if (c.type === 'marker') i.select(); } }
 }
-function toggleOpen(c) { morph(c, () => { c.open = !c.open; if (!c.open && ed === c.id) ed = null; build(els[c.id], c); }); save(); }
+function toggleOpen(c) {
+  delete wasOpen[c.id]; const el = els[c.id];
+  if (ed === c.id) { ed = null; c.open = false; morph(c, () => build(el, c)); } // collapsing while editing leaves edit mode
+  else { c.open = !c.open; setOpen(el, c); } // no rebuild: the content squashes/expands in place
+  save();
+}
 function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' + c.id); } L.value = c.len; }
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
@@ -128,16 +138,38 @@ const plus = fn => { const b = mk('button', 'plus', '+'); b.setAttribute('aria-l
 const rmb = fn => { const b = mk('button', 'rm', '×'); b.setAttribute('aria-label', 'Remove'); b.onclick = fn; return b; };
 const rebuild = (c, sel) => { morph(c, () => build(els[c.id], c)); if (sel) { const l = els[c.id].querySelectorAll(sel); if (l.length) l[l.length - 1].focus(); } };
 const chartList = () => { const k = S.cards.find(x => x.type === 'chars'); return k ? k.list : []; };
+/* grey bubble dropdowns: pick something known, or create it; right-click a bubble to edit it */
+const knownChars = () => { const m = new Map(); chartList().concat(...S.cards.map(x => x.chars || [])).forEach(h => { if (h.n && !m.has(h.n.toLowerCase())) m.set(h.n.toLowerCase(), { n: h.n, g: h.g === 'f' ? 'f' : 'm' }); }); return [...m.values()]; };
+const knownSets = () => [...new Set(S.cards.map(x => x.set).filter(Boolean))].sort();
+function dd(label, opts, pick, make) {
+  const s = mk('select', 'pl gry'); s.setAttribute('aria-label', label); s.appendChild(Object.assign(mk('option', 0, label), { value: '' }));
+  opts.forEach(t => s.appendChild(Object.assign(mk('option', 0, t), { value: t }))); s.appendChild(Object.assign(mk('option', 0, 'Create…'), { value: '\u0001new' }));
+  s.onchange = () => { const v = s.value; s.value = ''; if (v === '\u0001new') make(s); else if (v) pick(v); };
+  return s;
+}
+function bform(init, withGender, done) { // small inline form in a grey bubble; done(name, gender) or done(null) when cancelled
+  const f = mk('span', 'pl gry cf'), i = mk('input'); let g = init.g || 'm'; i.value = init.n || ''; i.placeholder = withGender ? 'Name' : 'Set'; f.appendChild(i);
+  const fin = () => { const n = i.value.trim(); done(n || null, g); };
+  if (withGender) ['m', 'f'].forEach(k => { const b = mk('button', 'gb ' + k + (k === g ? ' on' : '')); b.title = k === 'm' ? 'Male' : 'Female'; b.setAttribute('aria-label', b.title); b.onclick = () => { g = k; fin(); }; f.appendChild(b); });
+  i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fin(); } if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+  setTimeout(() => i.focus()); return f;
+}
+const pctx = (p, items) => { p.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu(e.clientX, e.clientY, items); }; p.title = 'Right-click to edit'; };
 function sceneEd(c) {
-  const w = mk('div', 'ed'), bub = mk('div', 'bub'), add = mk('div', 'cadd'), sel = mk('select', 'meta');
-  w.appendChild(fld('meta', 'Set', c.set, v => { c.set = v; }, 's' + c.id));
-  c.chars.forEach((h, i) => { const p = pill(h.n, GC[h.g] || GC.m), x = mk('button', 'px', '×'); x.onclick = () => { c.chars.splice(i, 1); save(); rebuild(c); }; p.appendChild(x); bub.appendChild(p); });
-  if (bub.childNodes.length) w.appendChild(bub);
-  // characters come from the character chart
-  const left = chartList().filter(h => h.n && !c.chars.some(x => (x.n || '').toLowerCase() === h.n.toLowerCase())); sel.appendChild(Object.assign(mk('option', 0, 'Character'), { value: '' }));
-  left.forEach((h, i) => sel.appendChild(Object.assign(mk('option', 0, h.n), { value: i })));
-  sel.disabled = !left.length; sel.onchange = () => { const h = left[+sel.value]; if (!h) return; c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); };
-  add.appendChild(sel); w.appendChild(add);
+  const w = mk('div', 'ed'), bub = mk('div', 'bub');
+  // set
+  if (c.set) {
+    const p = pill(c.set, SETC); pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform({ n: c.set }, false, n => { if (n) { c.set = n; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.set = ''; save(); rebuild(c); } }]); bub.appendChild(p);
+  } else bub.appendChild(dd('+ Set', knownSets(), v => { c.set = v; save(); rebuild(c); }, sel => sel.replaceWith(bform({}, false, n => { if (n) { c.set = n; save(); } rebuild(c); }))));
+  // characters
+  c.chars.forEach((h, i) => {
+    const p = pill(h.n, GC[h.g] || GC.m), x = mk('button', 'px', '×'); x.onclick = () => { c.chars.splice(i, 1); save(); rebuild(c); }; p.appendChild(x);
+    pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform(h, true, (n, g) => { if (n) { h.n = n; h.g = g; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.chars.splice(i, 1); save(); rebuild(c); } }]); bub.appendChild(p);
+  });
+  const known = knownChars(), left = known.filter(h => !c.chars.some(x => (x.n || '').toLowerCase() === h.n.toLowerCase()));
+  bub.appendChild(dd('+ Character', left.map(h => h.n), v => { const h = left.find(x => x.n === v); if (h) { c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); } },
+    sel => sel.replaceWith(bform({}, true, (n, g) => { if (n) { c.chars.push({ n, g }); const k = S.cards.find(x => x.type === 'chars'); if (k && !k.list.some(h => (h.n || '').toLowerCase() === n.toLowerCase())) { k.list.push({ n, g, h: '', t: '' }); if (els[k.id]) build(els[k.id], k); } save(); } rebuild(c); }))));
+  w.appendChild(bub);
   c.segs.forEach((g, i) => { const r = mk('div', 'sg'); r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
   w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, 'input.sh'); }));
   if (c.sketch) w.appendChild(drawer(c));
@@ -178,7 +210,7 @@ world.addEventListener('click', e => { const u = document.elementFromPoint(e.cli
 function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
 function drag(el, c) {
   el.onpointerdown = e => {
-    if (RO || e.button === 1 || e.target.closest('input,textarea,canvas,button,.dot,.rz')) return;
+    if (RO || e.button === 1 || e.target.closest('input,textarea,select,canvas,button,.dot,.rz') || (e.button === 2 && e.target.closest('.pl'))) return; // (right-click on a bubble is its own menu)
     el.setPointerCapture(e.pointerId); el.classList.add('drag');
     const G = (c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id]).map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
     el.onpointermove = m => {
@@ -200,9 +232,9 @@ function links() {
   sv.innerHTML = h; document.dispatchEvent(new Event('sb:moved'));
 }
 function grp(id) { const s = new Set([id]), q = [id]; while (q.length) { const a = q.pop(); S.links.forEach(([x, y]) => { const o = x === a ? y : y === a ? x : null; if (o && !s.has(o)) { s.add(o); q.push(o); } }); } return s; }
-function recolor(c, col) { grp(c.id).forEach(id => { const m = D(id); m.color = col; paint(els[id], m); }); links(); save(); }
+function recolor(c, col) { grp(c.id).forEach(id => { const m = D(id); m.color = col; paint(els[id], m); }); remember(c); links(); save(); }
 function setKind(c, k) { // title / act: no dots, so any connections are dropped
-  c.kind = k; if (k !== 'marker') S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id);
+  const was = c.color === defCol(c.kind); c.kind = k; if (was && lastCol[k]) c.color = defCol(k); if (k !== 'marker') S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id);
   build(els[c.id], c); links(); save();
 }
 const under = m => { const e = document.elementFromPoint(m.clientX, m.clientY); return e && e.closest('.marker.k-marker'); };
@@ -263,11 +295,17 @@ function syncAdd() { ['chars', 'toc'].forEach(t => { const has = !!S && S.cards.
 function addCard(type, x, y, props, quiet) {
   if ((type === 'chars' || type === 'toc') && S.cards.some(c => c.type === type)) return; // only one of each
   const n = S.cards.filter(c => c.type === type).length + 1, R = vp.getBoundingClientRect(), j = (S.cards.length % 6) * 22, z = S.z;
-  const c = { id: uid(), type, x: Math.round(x != null ? x : (R.width / 2 - S.px) / z - 190 + j - 60), y: Math.round(y != null ? y : (R.height / 2 - S.py) / z - 120 + j - 60), z: ++zTop, color: DEF[type],
+  const c = { id: uid(), type, x: Math.round(x != null ? x : (R.width / 2 - S.px) / z - 190 + j - 60), y: Math.round(y != null ? y : (R.height / 2 - S.py) / z - 120 + j - 60), z: ++zTop, color: defCol(type),
     title: NAMES[type] + (/^(scene|song|sketch)$/.test(type) ? n : ''), text: type === 'marker' ? 'Marker' : '', meta: '', open: false, sketch: false, img: null, size: 2 };
   Object.assign(c, props || {}); norm({ cards: [c] }); S.cards.push(c); addEl(c); links(); syncAdd(); save(); if (!quiet) setEd(c.id); return c;
 }
 function delCard(c) { if (ed === c.id) ed = null; S.cards = S.cards.filter(x => x !== c); S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); els[c.id].remove(); delete els[c.id]; links(); syncAdd(); save(); }
+function convert(c) { // scene <-> song
+  const to = c.type === 'scene' ? 'song' : 'scene', was = c.color === defCol(c.type) || c.color === DEF[c.type], el = els[c.id];
+  c.type = to; if (was) c.color = defCol(to);
+  c.title = c.title.replace(/^(Scene|Song) (\d+)$/, (m, w, n) => (to === 'song' ? 'Song ' : 'Scene ') + n);
+  el.className = cls(c); build(el, c); links(); syncAdd(); save();
+}
 function dup(c) { if (c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
 function hide() { cm.style.display = 'none'; }
 function menu(x, y, items) {
@@ -298,9 +336,10 @@ function ctx(x, y, t) {
     const it = [eb];
     if (FOLD.includes(c.type)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
     if (c.type === 'scene' || c.type === 'song') {
+      it.push({ l: c.type === 'scene' ? 'Convert to song' : 'Convert to scene', f: () => convert(c) });
       it.push({ l: c.sketch ? 'Remove sketch' : 'Add sketch', f: () => { if (c.sketch) { c.sketch = false; c.img = null; morph(c, () => build(els[c.id], c)); } else { c.sketch = true; c.open = true; if (ed === c.id) morph(c, () => build(els[c.id], c)); else setEd(c.id); } save(); } });
     }
-    it.push({ colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; build(els[c.id], c); save(); } }, '-', ...(c.type === 'chars' || c.type === 'toc' ? [] : [{ l: 'Duplicate', f: () => dup(c) }]), { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }, { l: 'Delete', danger: 1, f: () => delCard(c) });
+    it.push({ colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, '-', ...(c.type === 'chars' || c.type === 'toc' ? [] : [{ l: 'Duplicate', f: () => dup(c) }]), { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }, { l: 'Delete', danger: 1, f: () => delCard(c) });
     return menu(x, y, it);
   }
   const has = t => S.cards.some(c => c.type === t), at = ty => () => addCard(ty, wx, wy);

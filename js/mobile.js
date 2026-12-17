@@ -1,9 +1,9 @@
-import { nz, T, mk } from './consts.js?v=14';
-import { norm, cls, paintEl, ro } from './cards.js?v=14';
+import { nz, T, mk } from './consts.js?v=15';
+import { norm, cls, paintEl, ro, setOpen } from './cards.js?v=15';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=14';
-import { exportStory } from './io.js?v=14';
+import { initComments } from './comments.js?v=15';
+import { exportStory } from './io.js?v=15';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -36,7 +36,7 @@ function drawGrid() {
 }
 new ResizeObserver(() => { if (S && grid) drawGrid(); }).observe(vp);
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 14', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 15', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
@@ -122,7 +122,7 @@ vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
-  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; build(c); links(); }
+  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
 }, true);
 
 /* ---- load + boot ---- */
