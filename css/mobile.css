@@ -12,6 +12,5 @@ html,body{touch-action:none;-webkit-text-size-adjust:100%}
 #cl{touch-action:pan-y}
 @supports (height:100dvh){html,body{height:100dvh}}
 #world.gest{will-change:transform}
-#gc{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;background:none;border:0;border-radius:0;pointer-events:none} /* overrides the sketch-pad canvas style in app.css */
 #hm{white-space:nowrap;width:max-content}
 button,a,input,textarea,label{touch-action:manipulation}
