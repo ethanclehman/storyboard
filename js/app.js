@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=18';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte } from './cards.js?v=18';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=19';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText } from './cards.js?v=19';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=18';
-import { exportStory, readImport, pickFile } from './io.js?v=18';
+import { initComments } from './comments.js?v=19';
+import { exportStory, readImport, pickFile } from './io.js?v=19';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -11,6 +11,10 @@ let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, z
 const D = id => S.cards.find(c => c.id === id);
 const blank = () => ({ bg: 'white', dots: true, font: 'roboto', px: 60, py: 40, z: 1, cards: [], links: [] });
 const msg = t => { $('#msg').textContent = t; };
+async function copyText(t) { // clipboard, with a fallback for browsers that block the async API
+  try { await navigator.clipboard.writeText(t); } catch (e) { const a = mk('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
+  msg('Copied text'); setTimeout(() => msg(''), 1600);
+}
 
 /* ---------- history + cloud saving ---------- */
 const snapJ = () => JSON.stringify({ cards: S.cards, links: S.links }, (k, v) => k === 'z' ? undefined : v);
@@ -239,7 +243,7 @@ function dupMany(ids) {
 }
 function clickCard(c, t) { // a click (no drag): body of a scene/song/chart expands or collapses; headers, bubbles and buttons just select
   if (ed === c.id || document.body.classList.contains('cmode')) return;
-  if (!FOLD.includes(c.type) || t.closest('.hd,.pl,.len,.ex,.th,.dr')) return setSel(new Set([c.id]));
+  if (!FOLD.includes(c.type) || !hasMore(c) || t.closest('.hd,.pl,.len,.ex,.th,.dr')) return setSel(new Set([c.id]));
   toggleOpen(c); // instant (a double-click just toggles twice, then edits)
 }
 function drag(el, c) { // left button only: right and middle always drag the board (see vp.onpointerdown)
@@ -358,20 +362,21 @@ function ctx(x, y, t) {
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
   if (el) {
     const c = D(el.dataset.id);
-    if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, { l: 'Bring to front', f: () => { sel.forEach(id => { const m = D(id); m.z = ++zTop; els[id].style.zIndex = m.z; }); save(); } }, '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
-    if (c.type === 'lyric') return menu(x, y, [{ l: 'Close lyric', f: () => delMany([c.id]) }, { colors: 1, cur: c.color, f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }]);
+    if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: 'Copy text', f: () => copyText(allText(S, [...sel].map(D).filter(Boolean))) }, { l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, { l: 'Bring to front', f: () => { sel.forEach(id => { const m = D(id); m.z = ++zTop; els[id].style.zIndex = m.z; }); save(); } }, '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
+    if (c.type === 'lyric') return menu(x, y, [{ l: 'Copy text', f: () => copyText(textOf(c, S)) }, { l: 'Close lyric', f: () => delMany([c.id]) }, { colors: 1, cur: c.color, f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }]);
     const E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
     if (c.type === 'marker') {
       const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
         { slider: 'Size', min: 10, max: 48, cur: msz(c), f: v => { c.sz = v; paint(els[c.id], c); links(); save('z' + c.id); } },
         { kinds: 1, cur: c.kind, f: v => setKind(c, v) }];
       if (c.kind === 'act') m.push({ slider: 'Line', min: 40, max: 1600, cur: c.drop || 400, f: v => { c.drop = v; paint(els[c.id], c); save('d' + c.id); } });
-      m.push('-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
+      m.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) }, '-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
       m.push({ l: 'Duplicate', f: () => dup(c) }, { l: 'Delete', danger: 1, f: () => delCard(c) });
       return menu(x, y, m);
     }
     const it = [eb];
-    if (FOLD.includes(c.type)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
+    if (FOLD.includes(c.type) && hasMore(c)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
+    it.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) });
     if (c.type === 'scene' || c.type === 'song') {
       it.push({ l: c.type === 'scene' ? 'Convert to song' : 'Convert to scene', f: () => convert(c) });
       it.push({ l: c.sketch ? 'Remove sketch' : 'Add sketch', f: () => { if (c.sketch) { c.sketch = false; c.img = null; morph(c, () => build(els[c.id], c)); } else { c.sketch = true; c.open = true; if (ed === c.id) morph(c, () => build(els[c.id], c)); else setEd(c.id); } save(); } });
@@ -381,7 +386,7 @@ function ctx(x, y, t) {
   }
   const has = t => S.cards.some(c => c.type === t), at = ty => () => addCard(ty, wx, wy);
   menu(x, y, [{ l: 'Add scene', f: at('scene') }, { l: 'Add song', f: at('song') }, { l: 'Add sketch', f: at('sketch') }, { l: 'Add marker', f: at('marker') }, { l: 'Add context', f: at('context') },
-    ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
+    ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), { l: 'Copy all text', f: () => copyText(allText(S, S.cards)) }, '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
 }
 
 /* ---------- input wiring ---------- */

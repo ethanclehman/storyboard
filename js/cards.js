@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=18';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=19';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -89,8 +89,41 @@ export const pill = (t, bg) => { const p = mk('span', 'pl', t || '\u00a0'); p.st
 
 // Scenes, songs and act markers in reading order: columns left to right, cards stacked in a column top to bottom.
 const secs = x => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(x || ''); return m ? +m[1] * 60 + +m[2] : 180; };
-const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + 190;
+const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + ((c.type === 'context' || c.type === 'lyric') ? (c.w || 300) : 380) / 2;
 const hms = (n, h) => { const p = v => String(v).padStart(2, '0'), H = Math.floor(n / 3600), M = Math.floor(n % 3600 / 60); return h ? `${H}:${p(M)}:${p(n % 60)}` : `${M}:${p(n % 60)}`; };
+/* does expanding a scene/song/chart reveal anything beyond the collapsed view? (if not, no arrow) */
+export const hasMore = c => c.type === 'chars' ? arr(c.list).some(h => h.t)
+  : (c.type === 'scene' || c.type === 'song') ? !!(c.set || arr(c.chars).length || (c.ly && c.ly.t) || c.sketch || arr(c.segs).some(g => g.t || (!g.h && g.t))) : true;
+
+/* ---- plain-text export (right-click > Copy text) ---- */
+const RXG = /\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\*([^*\n]+?)\*/;
+const plain = t => { t = String(t == null ? '' : t); let m; while ((m = RXG.exec(t))) t = t.slice(0, m.index) + (m[1] != null ? m[1] : m[2] != null ? m[2] : m[3]) + t.slice(m.index + m[0].length); return t; };
+const ind = t => plain(t).split('\n').map(l => '    ' + l).join('\n');
+export function readOrder(cards) { // columns left to right, stacked cards top to bottom
+  const cols = [];
+  cards.slice().sort((a, b) => cx(a) - cx(b)).forEach(c => { const l = cols[cols.length - 1], x = cx(c); if (l && x - l.x0 < 190) l.items.push(c); else cols.push({ x0: x, items: [c] }); });
+  return cols.flatMap(l => l.items.sort((a, b) => a.y - b.y));
+}
+export function textOf(c, S) {
+  const o = [];
+  if (c.type === 'scene' || c.type === 'song') {
+    o.push(plain(c.title) + (c.len ? ' (' + c.len + ')' : '')); if (c.set) o.push('Set: ' + plain(c.set));
+    if (arr(c.chars).length) o.push('Characters: ' + c.chars.map(h => h.n).join(', '));
+    arr(c.segs).forEach(g => { if (g.h) o.push('• ' + plain(g.h)); if (g.t) o.push(ind(g.t)); });
+    if (c.ly && c.ly.t) o.push('', 'Lyric:', plain(c.ly.t));
+  } else if (c.type === 'chars') {
+    o.push(plain(c.title)); arr(c.list).forEach(h => { o.push('• ' + plain(h.n) + ' (' + (h.g === 'f' ? 'female' : 'male') + ')' + (h.h ? ' – ' + plain(h.h) : '')); if (h.t) o.push(ind(h.t)); });
+  } else if (c.type === 'toc') {
+    const { rows, total } = timeline(S); o.push(plain(c.title));
+    rows.forEach(r => { if (r.act) o.push('', '— ' + plain(r.c.text || 'Act') + ' (' + f(r.dur) + ') —'); else o.push(plain(r.c.title) + '  ' + f(r.l) + ' / ' + f(r.e)); });
+    o.push('', 'Total running time: ' + f(total));
+  } else if (c.type === 'context') { o.push(plain(c.title)); if (c.text) o.push(plain(c.text)); }
+  else if (c.type === 'lyric') { const w = S.cards.find(x => x.id === c.of); if (w) { o.push(plain(w.title) + ' – Lyric'); if (w.ly && w.ly.t) o.push(plain(w.ly.t)); } }
+  else if (c.type === 'marker') o.push(plain(c.text)); else o.push(plain(c.title));
+  return o.join('\n');
+}
+export const allText = (S, cards) => readOrder(cards).map(c => textOf(c, S)).filter(Boolean).join('\n\n');
+
 export function timeline(S) {
   const cols = [];
   S.cards.filter(c => c.type === 'scene' || c.type === 'song' || (c.type === 'marker' && c.kind === 'act')).sort((a, b) => cx(a) - cx(b)).forEach(c => {
@@ -192,8 +225,8 @@ export function ro(el, c, S, o = {}) {
   if (c.type === 'marker') return marker(el, c, o);
   el.innerHTML = '';
   if (c.type === 'lyric') return lyricCard(el, c, S, o);
-  const t = c.type, open = !!c.open, sk = t === 'sketch';
-  el.classList.toggle('open', open && !sk);
+  const t = c.type, open = !!c.open, sk = t === 'sketch', more = hasMore(c) || !!o.body;
+  el.classList.toggle('open', open && !sk); el.classList.toggle('nomore', !more);
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), img = cl => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cl); i.src = c.img; i.alt = ''; return i; };
   if (t === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; hd.appendChild(i); }
   hd.appendChild(o.title || (c.title ? rt('tt', c.title) : mk('div', 'tt', '\u00a0')));
@@ -209,5 +242,5 @@ export function ro(el, c, S, o = {}) {
     else if (t === 'toc') bd.appendChild(tocList(S));
     if (c.sketch && (t === 'scene' || t === 'song')) { const i = img('th'); if (i) bd.appendChild(i); bd.appendChild(o.pic || still(c)); }
   }
-  el.append(hd, bd); foot(el, c, o);
+  el.append(hd, bd); foot(el, c, more ? o : { ...o, ex: null });
 }

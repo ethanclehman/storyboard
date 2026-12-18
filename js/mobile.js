@@ -1,9 +1,9 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=18';
-import { norm, cls, paintEl, ro, setOpen, dropOrphans } from './cards.js?v=18';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=19';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=19';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=18';
-import { exportStory } from './io.js?v=18';
+import { initComments } from './comments.js?v=19';
+import { exportStory } from './io.js?v=19';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -11,7 +11,7 @@ let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = ''
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // add ?debug to the URL for a small zoom/position readout
-const BUILD = 'build 18', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 19', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 /* The dots and the picture are two oversized tiled layers moved with transforms (cheap, no repainting while dragging). They are only
    re-tiled when the zoom changes; during a pinch they are simply scaled, then re-tiled when the fingers lift. */
@@ -19,7 +19,7 @@ const bgi = vp.insertBefore(mk('div', 'bgl'), vp.firstChild), bgd = vp.insertBef
 let zp = 0; new ResizeObserver(() => { if (S) { retile(); paintBg(true); } }).observe(vp);
 function tile(el, tw, th, img, size) {
   el.hidden = !tw; if (!tw) return;
-  const W = vp.clientWidth * 4 + 2 * tw, H = vp.clientHeight * 4 + 2 * th; // big enough to stay covered while a pinch scales it
+  const W = vp.clientWidth * 2 + tw, H = vp.clientHeight * 2 + th; // covers the screen while a pinch shrinks it to half; kept small so Safari doesn't choke on huge textures
   el.style.width = W + 'px'; el.style.height = H + 'px'; el.style.backgroundImage = img; el.style.backgroundSize = size; el._tw = tw; el._th = th;
 }
 function retile() {
@@ -31,7 +31,7 @@ function placeBg(el) {
   if (el.hidden) return; const k = S.z / zp, tw = el._tw * k, th = el._th * k, ox = ((S.px % tw) + tw) % tw - tw, oy = ((S.py % th) + th) % th - th;
   el.style.transform = `translate3d(${ox}px,${oy}px,0) scale(${k})`;
 }
-function paintBg(full) { if (full && S.z !== zp || !zp) retile(); placeBg(bgd); placeBg(bgi); }
+function paintBg(full) { const k = zp ? S.z / zp : 0; if (!zp || (full && S.z !== zp) || k < .55 || k > 2.2) retile(); placeBg(bgd); placeBg(bgi); } // re-tile at the end of a pinch, or mid-pinch if it has scaled a lot
 function view(full = true) {
   const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; // comment notes live in the world, so they scale with the board
   if (DEBUG) dbg.textContent = BUILD + ' ' + `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
@@ -123,7 +123,7 @@ vp.addEventListener('pointerup', e => {
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
   const ly = u && u.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return toggleLyric(ly.dataset.ly);
-  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
+  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type) && hasMore(c)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
 }, true);
 
 /* ---- load + boot ---- */
