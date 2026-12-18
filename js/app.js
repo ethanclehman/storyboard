@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=17';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, formatKeys } from './cards.js?v=17';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=18';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte } from './cards.js?v=18';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=17';
-import { exportStory, readImport, pickFile } from './io.js?v=17';
+import { initComments } from './comments.js?v=18';
+import { exportStory, readImport, pickFile } from './io.js?v=18';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -68,7 +68,7 @@ function bg() { // picture backgrounds (images/<key>.jpg); the colour shows if t
 }
 function view() {
   const z = S.z, t = T[S.bg], L = [], Z = []; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`;
-  if (S.dots) { const r = Math.max(.7, 1.7 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .7}px)`); Z.push(`${32 * z}px ${32 * z}px`); } // dots grow and shrink with the zoom
+  if (S.dots) { const r = Math.max(.3, 1.4 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .5}px)`); Z.push(`${32 * z}px ${32 * z}px`); } // dots grow and shrink with the zoom
   if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
   vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(','); vp.style.backgroundPosition = `${S.px}px ${S.py}px`; $('#zp').textContent = Math.round(z * 100) + '%';
 }
@@ -85,7 +85,7 @@ function addEl(c) {
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
   if (sel.has(c.id)) el.classList.add('sel');
-  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz,[contenteditable]')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
@@ -111,7 +111,7 @@ const remember = c => { lastCol[ckey(c)] = c.color; try { localStorage.setItem('
 function setEd(id) {
   if (ed === id) return; const o = ed; ed = id;
   if (o && D(o)) { const c = D(o); if (o in wasOpen) { c.open = wasOpen[o]; delete wasOpen[o]; save(); } morph(c, () => build(els[o], c)); } // leaving edit puts it back the way it was
-  if (id) { const c = D(id); morph(c, () => { if (FOLD.includes(c.type)) { wasOpen[id] = !!c.open; c.open = true; } build(els[id], c); }); save(); const i = els[id].querySelector('textarea,input'); if (i) { i.focus(); if (c.type === 'marker') i.select(); } }
+  if (id) { const c = D(id); morph(c, () => { if (FOLD.includes(c.type)) { wasOpen[id] = !!c.open; c.open = true; } build(els[id], c); }); save(); const i = els[id].querySelector('[contenteditable],textarea,input'); if (i) { i.focus(); if (c.type === 'marker') document.execCommand('selectAll'); } }
 }
 function toggleOpen(c) {
   delete wasOpen[c.id]; const el = els[c.id];
@@ -125,7 +125,7 @@ function build(el, c) {
   if (c.type === 'marker') return buildMark(el, c, E);
   const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]) };
   if (E && c.type !== 'lyric') {
-    { const t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; o.title = t; }
+    o.title = rte('tt', 'Title', c.title, false, v => { c.title = v; save('t' + c.id); });
     if (c.type === 'sketch') o.pic = drawer(c);
     else if (c.type === 'context') o.body = ctxEd(c);
     else if (c.type === 'scene' || c.type === 'song') o.body = sceneEd(c);
@@ -136,13 +136,13 @@ function build(el, c) {
   drag(el, c);
 }
 function buildMark(el, c, E) {
-  let mid; if (E) { mid = mk('input'); mid.value = c.text; const f = () => { mid.style.width = Math.max(4, c.text.length + 2) + 'ch'; }; f(); mid.oninput = () => { c.text = mid.value; f(); links(); save('t' + c.id); }; }
+  let mid; if (E) mid = rte('mt', 'Marker', c.text, false, v => { c.text = v; links(); save('t' + c.id); });
   ro(el, c, S, { dot: conn, mid }); drag(el, c);
 }
 
 /* editing bodies: no instructions, just fields and a + rectangle */
-const fld = (k, ph, v, f, key) => { const i = mk('input', k); i.placeholder = ph; i.value = v || ''; i.oninput = () => { f(i.value); save(key); }; return i; };
-const area = (ph, v, rows, f, key) => { const t = mk('textarea'); t.rows = rows; t.placeholder = ph; t.value = v || ''; t.oninput = () => { f(t.value); save(key); }; return t; };
+const fld = (k, ph, v, f, key) => rte(k, ph, v, false, t => { f(t); save(key); });
+const area = (ph, v, rows, f, key) => rte('', ph, v, true, t => { f(t); save(key); });
 const plus = fn => { const b = mk('button', 'plus', '+'); b.setAttribute('aria-label', 'Add'); b.onclick = fn; return b; };
 const rmb = fn => { const b = mk('button', 'rm', '×'); b.setAttribute('aria-label', 'Remove'); b.onclick = fn; return b; };
 const rebuild = (c, sel) => { morph(c, () => build(els[c.id], c)); if (sel) { const l = els[c.id].querySelectorAll(sel); if (l.length) l[l.length - 1].focus(); } };
@@ -150,11 +150,13 @@ const chartList = () => { const k = S.cards.find(x => x.type === 'chars'); retur
 /* grey bubble dropdowns: pick something known, or create it; right-click a bubble to edit it */
 const knownChars = () => { const m = new Map(); chartList().concat(...S.cards.map(x => x.chars || [])).forEach(h => { if (h.n && !m.has(h.n.toLowerCase())) m.set(h.n.toLowerCase(), { n: h.n, g: h.g === 'f' ? 'f' : 'm' }); }); return [...m.values()]; };
 const knownSets = () => [...new Set(S.cards.map(x => x.set).filter(Boolean))].sort();
-function dd(label, opts, pick, make) {
-  const s = mk('select', 'pl gry'); s.setAttribute('aria-label', label); s.appendChild(Object.assign(mk('option', 0, label), { value: '' }));
-  opts.forEach(t => s.appendChild(Object.assign(mk('option', 0, t), { value: t }))); s.appendChild(Object.assign(mk('option', 0, 'Create…'), { value: '\u0001new' }));
-  s.onchange = () => { const v = s.value; s.value = ''; if (v === '\u0001new') make(s); else if (v) pick(v); };
-  return s;
+function dd(label, cur, opts, pick, make, bg) { // a bubble "Label ▾": click anywhere on it to open the list (even when something is already chosen)
+  const w = mk('label', 'pl dd'), t = mk('span', 0, (cur || label) + ' ▾'), s = mk('select'); if (bg) w.style.background = bg; else w.classList.add('gry');
+  s.setAttribute('aria-label', label); s.appendChild(Object.assign(mk('option', 0, cur || label), { value: '' }));
+  opts.filter(o => o !== cur).forEach(o => s.appendChild(Object.assign(mk('option', 0, o), { value: o })));
+  s.appendChild(Object.assign(mk('option', 0, 'Create…'), { value: '\u0001new' })); if (cur) s.appendChild(Object.assign(mk('option', 0, 'Remove'), { value: '\u0001none' }));
+  s.onchange = () => { const v = s.value; s.value = ''; if (v === '\u0001new') make(w); else if (v === '\u0001none') pick(''); else if (v) pick(v); };
+  w.append(t, s); return w;
 }
 function bform(init, withGender, done) { // small inline form in a grey bubble; done(name, gender) or done(null) when cancelled
   const f = mk('span', 'pl gry cf'), i = mk('input'); let g = init.g || 'm'; i.value = init.n || ''; i.placeholder = withGender ? 'Name' : 'Set'; f.appendChild(i);
@@ -167,20 +169,20 @@ const pctx = (p, items) => { p.oncontextmenu = e => { e.preventDefault(); e.stop
 function sceneEd(c) {
   const w = mk('div', 'ed'), bub = mk('div', 'bub'); bub.appendChild(lyricBubble(c));
   // set
-  if (c.set) {
-    const p = pill(c.set, SETC); pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform({ n: c.set }, false, n => { if (n) { c.set = n; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.set = ''; save(); rebuild(c); } }]); bub.appendChild(p);
-  } else bub.appendChild(dd('+ Set', knownSets(), v => { c.set = v; save(); rebuild(c); }, sel => sel.replaceWith(bform({}, false, n => { if (n) { c.set = n; save(); } rebuild(c); }))));
+  { const p = dd('Set', c.set, knownSets(), v => { c.set = v; save(); rebuild(c); }, sel => sel.replaceWith(bform({}, false, n => { if (n) { c.set = n; save(); } rebuild(c); })), c.set ? SETC : '');
+    if (c.set) pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform({ n: c.set }, false, n => { if (n) { c.set = n; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.set = ''; save(); rebuild(c); } }]);
+    bub.appendChild(p); }
   // characters
   c.chars.forEach((h, i) => {
     const p = pill(h.n, GC[h.g] || GC.m), x = mk('button', 'px', '×'); x.onclick = () => { c.chars.splice(i, 1); save(); rebuild(c); }; p.appendChild(x);
     pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform(h, true, (n, g) => { if (n) { h.n = n; h.g = g; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.chars.splice(i, 1); save(); rebuild(c); } }]); bub.appendChild(p);
   });
   const known = knownChars(), left = known.filter(h => !c.chars.some(x => (x.n || '').toLowerCase() === h.n.toLowerCase()));
-  bub.appendChild(dd('+ Character', left.map(h => h.n), v => { const h = left.find(x => x.n === v); if (h) { c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); } },
+  bub.appendChild(dd('Character', '', left.map(h => h.n), v => { const h = left.find(x => x.n === v); if (h) { c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); } },
     sel => sel.replaceWith(bform({}, true, (n, g) => { if (n) { c.chars.push({ n, g }); const k = S.cards.find(x => x.type === 'chars'); if (k && !k.list.some(h => (h.n || '').toLowerCase() === n.toLowerCase())) { k.list.push({ n, g, h: '', t: '' }); if (els[k.id]) build(els[k.id], k); } save(); } rebuild(c); }))));
   w.appendChild(bub);
   c.segs.forEach((g, i) => { const r = mk('div', 'sg'); r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
-  w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, 'input.sh'); }));
+  w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, '.sh.rte'); }));
   if (c.sketch) w.appendChild(drawer(c));
   return w;
 }
@@ -195,7 +197,7 @@ function charsEd(c) {
   w.appendChild(plus(() => { c.list.push({ n: '', g: 'm', h: '', t: '' }); save(); rebuild(c, '.cnm'); }));
   return w;
 }
-function ctxEd(c) { const t = mk('textarea'); t.value = c.text || ''; t.oninput = () => { c.text = t.value; save('n' + c.id); }; return t; }
+function ctxEd(c) { return rte('ctxe', '', c.text, true, v => { c.text = v; save('n' + c.id); }); }
 function resizer(el, c) {
   const r = mk('div', 'rz');
   r.onpointerdown = e => {
@@ -242,7 +244,7 @@ function clickCard(c, t) { // a click (no drag): body of a scene/song/chart expa
 }
 function drag(el, c) { // left button only: right and middle always drag the board (see vp.onpointerdown)
   el.onpointerdown = e => {
-    if (RO || (e.pointerType !== 'touch' && e.button !== 0) || e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) return;
+    if (RO || (e.pointerType !== 'touch' && e.button !== 0) || e.target.closest('input,textarea,select,canvas,button,.dot,.rz,[contenteditable]')) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) { const n = new Set(sel); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); setSel(n); return; }
     if (!sel.has(c.id)) setSel(new Set());
     const ids = sel.size > 1 ? [...sel] : c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id], hit = e.target;
@@ -398,29 +400,28 @@ document.addEventListener('pointerdown', e => {
 }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { hide(); if (S) { setEd(null); setSel(new Set()); } }
-  const typing = e.target.closest && e.target.closest('input,textarea,select,#ly');
+  const typing = e.target.closest && e.target.closest('input,textarea,select,[contenteditable],#ly');
   if (S && !RO && !typing && sel.size && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); delMany([...sel]); }
   if (S && !RO && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(S.cards.map(c => c.id))); }
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.closest('input,textarea')) { e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo(); }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo(); }
 });
-document.addEventListener('selectstart', e => { const n = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!n || !n.closest('input:not([readonly]),textarea,#cl,#lnk')) e.preventDefault(); });
+document.addEventListener('selectstart', e => { const n = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!n || !n.closest('input:not([readonly]),textarea,[contenteditable],#cl,#lnk')) e.preventDefault(); });
 document.addEventListener('dragstart', e => e.preventDefault());
 /* Right or middle button: drag the board from anywhere. A right click that doesn't move opens the edit menu.
    Left button on empty board: blue selection square. (A finger on the empty board still pans.) */
 function panFrom(e) {
   let lx = e.clientX, ly = e.clientY, moved = false; // moves are applied as steps, so zooming mid-drag can't make it jump
   vp.onpointermove = m => {
-    if (!moved) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return; moved = true; if (e.button === 2) { rmoved = true; pend = null; hide(); } vp.setPointerCapture(e.pointerId); vp.classList.add('pan'); }
+    if (!moved) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return; moved = true; vp.setPointerCapture(e.pointerId); vp.classList.add('pan'); }
     S.px += m.clientX - lx; S.py += m.clientY - ly; lx = m.clientX; ly = m.clientY; view();
   };
-  vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) { S.px = Math.round(S.px); S.py = Math.round(S.py); view(); save(); } };
+  vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) { S.px = Math.round(S.px); S.py = Math.round(S.py); view(); save(); } else if (e.button === 0 && !(e.shiftKey || e.ctrlKey || e.metaKey)) setSel(new Set()); };
 }
-function marquee(e) {
+function marquee(e) { // right-drag (anywhere) draws the blue square; a right click that doesn't move still opens the menu
   const R = vp.getBoundingClientRect(), add = e.shiftKey || e.ctrlKey || e.metaKey, base = add ? new Set(sel) : new Set(); let q = null;
-  if (!add) setSel(new Set());
   vp.onpointermove = m => {
     const x0 = Math.min(e.clientX, m.clientX), x1 = Math.max(e.clientX, m.clientX), y0 = Math.min(e.clientY, m.clientY), y1 = Math.max(e.clientY, m.clientY);
-    if (!q) { if (x1 - x0 + y1 - y0 < 6) return; q = mk('div', 'mq'); vp.appendChild(q); vp.setPointerCapture(e.pointerId); }
+    if (!q) { if (x1 - x0 + y1 - y0 < 6) return; rmoved = true; pend = null; hide(); if (!add) setSel(new Set()); q = mk('div', 'mq'); vp.appendChild(q); vp.setPointerCapture(e.pointerId); }
     q.style.cssText = `left:${x0 - R.left}px;top:${y0 - R.top}px;width:${x1 - x0}px;height:${y1 - y0}px`;
     const hit = new Set(base); Object.keys(els).forEach(id => { const b = els[id].getBoundingClientRect(); if (b.left < x1 && b.right > x0 && b.top < y1 && b.bottom > y0) hit.add(id); }); setSel(hit);
   };
@@ -428,9 +429,10 @@ function marquee(e) {
 }
 vp.onpointerdown = e => {
   if (!S) return; const touch = e.pointerType === 'touch';
+  if (!touch && e.button === 2 && !RO) return marquee(e);
   if (!touch && (e.button === 1 || e.button === 2)) return panFrom(e);
   if (e.button !== 0 || e.target !== vp || document.body.classList.contains('cmode')) return;
-  if (touch) panFrom(e); else if (!RO) marquee(e); else panFrom(e);
+  panFrom(e);
 };
 vp.addEventListener('wheel', e => { if (!S || (e.target.closest('textarea') && !e.ctrlKey)) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY); }, { passive: false });
 let pd = 0; const td = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
@@ -444,7 +446,6 @@ $('#theme').onchange = e => { S.bg = e.target.value; bg(); save(); };
 Object.entries(FONTS).forEach(([k, v]) => { const o = mk('option', 0, v[0]); o.value = k; $('#font').appendChild(o); });
 $('#font').onchange = e => { S.font = e.target.value; bg(); save(); };
 $('#dots').onclick = () => { S.dots = !S.dots; syncDots(); view(); save(); };
-formatKeys();
 $('#un').onclick = undo; $('#re').onclick = redo;
 $('#zi').onclick = () => zoomAt(1.25, ...vc()); $('#zo').onclick = () => zoomAt(.8, ...vc()); $('#zp').onclick = () => zoomAt(1 / S.z, ...vc());
 $('#stories').onchange = async e => { await pushNow(); await openStory(e.target.value); };

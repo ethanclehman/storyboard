@@ -1,37 +1,45 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=17';
-import { norm, cls, paintEl, ro, setOpen, dropOrphans } from './cards.js?v=17';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=18';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans } from './cards.js?v=18';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=17';
-import { exportStory } from './io.js?v=17';
+import { initComments } from './comments.js?v=18';
+import { exportStory } from './io.js?v=18';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
-let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = '', imgW = 0, bgTok = 0, raf = 0;
+let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = '', imgW = 0, imgH = 0, bgTok = 0, raf = 0;
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
-// the dots and the picture stay visible while dragging/pinching; when only the position changed (a drag) just the offset is updated
-let lastZ = 0;
-function paintBg() {
-  const t = T[S.bg], z = S.z; vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
-  const key = z + '|' + imgW + '|' + S.dots + '|' + S.bg; if (key === lastZ) return; lastZ = key;
-  const L = [], Z = [];
-  if (S.dots) { const r = Math.max(.7, 1.7 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .7}px)`); Z.push(`${32 * z}px ${32 * z}px`); }
-  if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
-  vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(',');
+// add ?debug to the URL for a small zoom/position readout
+const BUILD = 'build 18', DEBUG = /[?&]debug/.test(location.search),
+  dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
+/* The dots and the picture are two oversized tiled layers moved with transforms (cheap, no repainting while dragging). They are only
+   re-tiled when the zoom changes; during a pinch they are simply scaled, then re-tiled when the fingers lift. */
+const bgi = vp.insertBefore(mk('div', 'bgl'), vp.firstChild), bgd = vp.insertBefore(mk('div', 'bgl'), vp.firstChild);
+let zp = 0; new ResizeObserver(() => { if (S) { retile(); paintBg(true); } }).observe(vp);
+function tile(el, tw, th, img, size) {
+  el.hidden = !tw; if (!tw) return;
+  const W = vp.clientWidth * 4 + 2 * tw, H = vp.clientHeight * 4 + 2 * th; // big enough to stay covered while a pinch scales it
+  el.style.width = W + 'px'; el.style.height = H + 'px'; el.style.backgroundImage = img; el.style.backgroundSize = size; el._tw = tw; el._th = th;
 }
+function retile() {
+  const z = zp = S.z, t = T[S.bg], r = Math.max(.3, 1.4 * z), d = 32 * z;
+  tile(bgd, S.dots ? d : 0, d, `radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .5}px)`, `${d}px ${d}px`);
+  tile(bgi, imgW ? imgW * z : 0, imgH * z, `url("${bgUrl}")`, `${imgW * z}px ${imgH * z}px`);
+}
+function placeBg(el) {
+  if (el.hidden) return; const k = S.z / zp, tw = el._tw * k, th = el._th * k, ox = ((S.px % tw) + tw) % tw - tw, oy = ((S.py % th) + th) % th - th;
+  el.style.transform = `translate3d(${ox}px,${oy}px,0) scale(${k})`;
+}
+function paintBg(full) { if (full && S.z !== zp || !zp) retile(); placeBg(bgd); placeBg(bgi); }
 function view(full = true) {
   const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; // comment notes live in the world, so they scale with the board
   if (DEBUG) dbg.textContent = BUILD + ' ' + `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
-  paintBg();
+  paintBg(full);
 }
-// add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 17', DEBUG = /[?&]debug/.test(location.search),
-  dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
-const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
-  const k = ++bgTok, t = T[S.bg]; imgW = 0; vp.style.backgroundColor = t[1]; vp.style.setProperty('--ff', FONTS[S.font][1]);
-  lastZ = 0; bgLoad(S.bg, (u, w) => { if (k === bgTok) { bgUrl = u; imgW = w; paintBg(); } }); paintBg();
+  const k = ++bgTok, t = T[S.bg]; imgW = imgH = 0; vp.style.backgroundColor = t[1]; vp.style.setProperty('--ff', FONTS[S.font][1]);
+  bgLoad(S.bg, (u, w, h) => { if (k === bgTok) { bgUrl = u; imgW = w; imgH = h; retile(); paintBg(true); } }); retile(); paintBg(true);
 }
 
 /* ---- read-only rendering ---- */

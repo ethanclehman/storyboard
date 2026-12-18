@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=17';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=18';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -50,16 +50,29 @@ export function rich(el, text) {
   return el;
 }
 const rt = (c, t) => rich(mk('div', c), t);
-export function formatKeys() { // Ctrl/Cmd + B / I / U wraps the selected text (or drops a pair of markers) in any text field
-  document.addEventListener('keydown', e => {
-    const k = e.key.toLowerCase(), t = e.target;
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || !'biu'.includes(k) || k.length !== 1 || !t.matches || !t.matches('textarea,input:not([type]),input[type=text]') || t.closest('.card.lyric')) return;
-    e.preventDefault(); const M = k === 'b' ? '**' : k === 'i' ? '*' : '__', v = t.value, a = t.selectionStart, b = t.selectionEnd, L = M.length;
-    const wrapped = v.slice(a - L, a) === M && v.slice(b, b + L) === M && (M !== '*' || (v[a - 2] !== '*' && v[b + 1] !== '*'));
-    if (wrapped) { t.setRangeText(v.slice(a, b), a - L, b + L, 'end'); t.setSelectionRange(a - L, b - L); }
-    else { t.setRangeText(M + v.slice(a, b) + M, a, b, 'end'); t.setSelectionRange(a + L, b + L); }
-    t.dispatchEvent(new Event('input', { bubbles: true }));
+/* Editable text with live bold / italic / underline (Ctrl/Cmd + B / I / U). It is stored as the same bold/italic/underline markup the viewer renders,
+   but while editing you only ever see the styled text. */
+const ser = n => {
+  let o = '';
+  n.childNodes.forEach(c => {
+    if (c.nodeType === 3) o += c.nodeValue;
+    else if (c.nodeName === 'BR') o += '\n';
+    else { const t = c.nodeName, i = ser(c); o += t === 'B' || t === 'STRONG' ? '**' + i + '**' : t === 'I' || t === 'EM' ? '*' + i + '*' : t === 'U' ? '__' + i + '__' : t === 'DIV' || t === 'P' ? '\n' + i : i; }
   });
+  return o;
+};
+export function rte(k, ph, val, multi, on) {
+  const e = mk('div', 'rte ' + k + (multi ? ' ml' : '')); e.contentEditable = 'true'; e.spellcheck = true; e.setAttribute('role', 'textbox'); if (ph) { e.dataset.ph = ph; e.setAttribute('aria-label', ph); }
+  rich(e, val || '');
+  const get = () => { let t = ser(e); if (e.lastChild && e.lastChild.nodeName === 'BR') t = t.replace(/\n$/, ''); return multi ? t : t.replace(/\n/g, ' '); };
+  e.addEventListener('input', () => on(get()));
+  e.addEventListener('keydown', ev => {
+    const k = ev.key.toLowerCase();
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && k.length === 1 && 'biu'.includes(k)) { ev.preventDefault(); document.execCommand(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'); return; }
+    if (ev.key === 'Enter') { ev.preventDefault(); if (multi) document.execCommand('insertLineBreak'); else e.blur(); }
+  });
+  e.addEventListener('paste', ev => { ev.preventDefault(); let t = (ev.clipboardData || window.clipboardData).getData('text/plain'); if (!multi) t = t.replace(/\s*\n\s*/g, ' '); document.execCommand('insertText', false, t); });
+  return e;
 }
 
 // content that grows/squashes with the card (grid-rows trick) instead of fading in and out

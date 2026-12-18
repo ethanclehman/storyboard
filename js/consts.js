@@ -15,7 +15,7 @@ export const T = {
   blocky: ['Blocky', '#6f8fb3', 'rgba(255,255,255,.4)'],
   ghost: ['Ghost', '#e6eaee', 'rgba(0,0,0,.22)']
 };
-export const bgLoad = (key, cb) => { const u = BGDIR + key + '.' + BGEXT, i = new Image(); i.onload = () => cb(u, i.naturalWidth || 512); i.src = u; }; // silent if the file isn't there
+export const bgLoad = (key, cb) => { const u = BGDIR + key + '.' + BGEXT, i = new Image(); i.onload = () => cb(u, i.naturalWidth || 512, i.naturalHeight || 512); i.src = u; }; // silent if the file isn't there
 /* one font for the whole story (cards, markers, notes); the lyric window has its own choice from the same list */
 export const FONTS = {
   roboto: ['Roboto', "Roboto, 'Helvetica Neue', Arial, sans-serif"],
