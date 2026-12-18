@@ -1,50 +1,34 @@
-import { nz, T, mk } from './consts.js?v=15';
-import { norm, cls, paintEl, ro, setOpen } from './cards.js?v=15';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=16';
+import { norm, cls, paintEl, ro, setOpen, openLyric } from './cards.js?v=16';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=15';
-import { exportStory } from './io.js?v=15';
+import { initComments } from './comments.js?v=16';
+import { exportStory } from './io.js?v=16';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
-let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgS = [], raf = 0, grid = true, bgImg = '';
+let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = '', imgW = 0, bgTok = 0, raf = 0;
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
-// full=false while fingers are down: skip resizing textured backgrounds (re-rendering them is what makes pinching stutter)
+// full=false while fingers are down: the background picture is hidden and not resized (re-rendering it is what makes pinching stutter)
+function paintBg(full) {
+  const t = T[S.bg], z = S.z, L = [], Z = []; vp.style.backgroundPosition = `${S.px}px ${S.py}px`; if (!full) return;
+  if (S.dots) { L.push(`radial-gradient(circle,${t[2]} 1.6px,transparent 2.2px)`); Z.push(`${32 * z}px ${32 * z}px`); }
+  if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
+  vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(',');
+}
 function view(full = true) {
   const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; // comment notes live in the world, so they scale with the board
   if (DEBUG) dbg.textContent = BUILD + ' ' + `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
-  if (grid) return drawGrid();
-  vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
-  if (full) vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(',');
+  paintBg(full);
 }
-
-/* The grid is drawn on a canvas instead of stacked CSS gradients: every line (small and large) comes from one position calculation,
-   so the two grids can never drift apart by a pixel while zooming. */
-const gc = vp.insertBefore(mk('canvas'), vp.firstChild); gc.id = 'gc';
-function drawGrid() {
-  const w = vp.clientWidth, h = vp.clientHeight, dpr = window.devicePixelRatio || 1, W = Math.round(w * dpr), H = Math.round(h * dpr);
-  if (gc.width !== W || gc.height !== H) { gc.width = W; gc.height = H; }
-  const x = gc.getContext('2d'), t = T[S.bg], st = 32 * S.z, lw = Math.max(1, Math.round(dpr));
-  x.clearRect(0, 0, W, H);
-  const lines = (col, every) => {
-    x.fillStyle = col;
-    for (let k = Math.ceil(-S.px / st); k * st + S.px < w; k++) if (k % every === 0) x.fillRect(Math.round((S.px + k * st) * dpr), 0, lw, H);
-    for (let k = Math.ceil(-S.py / st); k * st + S.py < h; k++) if (k % every === 0) x.fillRect(0, Math.round((S.py + k * st) * dpr), W, lw);
-  };
-  lines(t[4], 5); if (st >= 4) lines(t[3], 1); // large lines first, small ones on top (same order as before)
-}
-new ResizeObserver(() => { if (S && grid) drawGrid(); }).observe(vp);
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 15', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 16', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
-  const t = T[S.bg]; vp.style.backgroundColor = t[2]; grid = t[1] === 'g';
-  gc.hidden = !grid;
-  if (grid) { vp.style.backgroundImage = 'none'; bgS = []; }
-  else { vp.style.backgroundImage = t[3].map(nz).join(','); bgS = t[3].map(a => a[6]); }
-  bgImg = vp.style.backgroundImage;
+  const k = ++bgTok, t = T[S.bg]; imgW = 0; vp.style.backgroundColor = t[1]; vp.style.setProperty('--ff', FONTS[S.font][1]);
+  bgLoad(S.bg, (u, w) => { if (k === bgTok) { bgUrl = u; imgW = w; paintBg(true); } }); paintBg(true);
 }
 
 /* ---- read-only rendering ---- */
@@ -90,12 +74,12 @@ vp.addEventListener('touchmove', e => {
   if (!S || !g) return; if (e.cancelable) e.preventDefault();
   const t = info(e); if (t.n !== g.n) return rebase(e);
   if (t.n === 1 && !g.m) { if (Math.hypot(t.cx - g.cx, t.cy - g.cy) < 6) return; g.m = true; } // small jitter stays a tap
-  if (!grid) vp.style.backgroundImage = 'none'; // textured boards re-render slowly while scaling; hidden until fingers lift
+  vp.style.backgroundImage = 'none'; // the background re-renders slowly while scaling; hidden until fingers lift
   const R = g.R, z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
     wx = (g.cx - R.left - g.px) / g.z, wy = (g.cy - R.top - g.py) / g.z;
   S.z = z; S.px = t.cx - R.left - wx * z; S.py = t.cy - R.top - wy * z; sched();
 }, { passive: false });
-['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; world.classList.remove('gest'); if (!grid) vp.style.backgroundImage = bgImg; view(true); } }, { passive: true }));
+['touchend', 'touchcancel'].forEach(n => vp.addEventListener(n, e => { if (info(e).n) { if (g) rebase(e); } else { g = null; world.classList.remove('gest'); view(true); } }, { passive: true }));
 ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 // Safari: a second tap within ~0.35s would zoom the page; swallow it (text fields excepted so they stay editable)
 let lt = 0;
@@ -122,6 +106,7 @@ vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
+  const ly = u && u.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return openLyric(D(ly.dataset.ly), { dflt: S.font });
   const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
 }, true);
 
@@ -129,8 +114,8 @@ vp.addEventListener('pointerup', e => {
 async function open(id) {
   const row = await db.loadStory(id);
   if (!row) { msg('This story is private or doesn’t exist'); return; }
-  cur = id; meta = row; S = row.data && row.data.cards ? row.data : { bg: 'grid', cards: [], links: [] };
-  norm(S); S.links = S.links || []; if (!T[S.bg]) S.bg = 'grid';
+  cur = id; meta = row; S = row.data && row.data.cards ? row.data : { bg: 'white', dots: true, cards: [], links: [] };
+  norm(S); S.links = S.links || [];
   $('#mtitle').textContent = row.name; document.title = row.name; msg('');
   bg(); world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(build); fit(); links();
   $('#exp').hidden = !(me && row.owner === me.id); C.reload();

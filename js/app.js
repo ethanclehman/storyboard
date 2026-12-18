@@ -1,15 +1,15 @@
-import { nz, T, PAL, DEF, GC, SETC, mk, uid } from './consts.js?v=15';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen } from './cards.js?v=15';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=16';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, openLyric, formatKeys } from './cards.js?v=16';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=15';
-import { exportStory, readImport, pickFile } from './io.js?v=15';
+import { initComments } from './comments.js?v=16';
+import { exportStory, readImport, pickFile } from './io.js?v=16';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
-  ed = null, els = {}, tmp = null, rmoved = false, bgS = [], hist = [], redoH = [], lastJ = '', lastKey = null, lastT = 0;
+  ed = null, els = {}, tmp = null, rmoved = false, bgUrl = '', imgW = 0, bgTok = 0, sel = new Set(), clickT = 0, hist = [], redoH = [], lastJ = '', lastKey = null, lastT = 0;
 const D = id => S.cards.find(c => c.id === id);
-const blank = () => ({ bg: 'grid', px: 60, py: 40, z: 1, cards: [], links: [] });
+const blank = () => ({ bg: 'white', dots: true, font: 'roboto', px: 60, py: 40, z: 1, cards: [], links: [] });
 const msg = t => { $('#msg').textContent = t; };
 
 /* ---------- history + cloud saving ---------- */
@@ -54,34 +54,38 @@ async function openStory(id) {
   if (!row) { msg('This story is private or doesn’t exist'); return false; }
   cur = id; ed = null; meta = { id, name: row.name, is_public: row.is_public, owner: row.owner };
   S = row.data && row.data.cards ? row.data : blank();
-  if (!T[S.bg]) S.bg = 'grid';
   norm(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
-  resetHist(); nm.value = meta.name; $('#theme').value = S.bg; msg(''); bg(); render();
+  resetHist(); nm.value = meta.name; $('#theme').value = S.bg; $('#font').value = S.font; syncDots(); msg(''); bg(); render();
   if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
   if (!RO) { fillSel(); try { localStorage.setItem('sb:last:' + me.id, id); } catch (e) { /* ignore */ } }
   if (C) C.reload();
   return true;
 }
-function bg() {
-  const t = T[S.bg]; vp.style.backgroundColor = t[2];
-  if (t[1] === 'g') { const a = t[3], b = t[4]; vp.style.backgroundImage = `linear-gradient(${a} 1px,transparent 1px),linear-gradient(90deg,${a} 1px,transparent 1px),linear-gradient(${b} 1px,transparent 1px),linear-gradient(90deg,${b} 1px,transparent 1px)`; bgS = [32, 32, 160, 160]; }
-  else { vp.style.backgroundImage = t[3].map(nz).join(','); bgS = t[3].map(a => a[6]); }
-  view();
+function bg() { // picture backgrounds (images/<key>.jpg); the colour shows if the picture is missing
+  const k = ++bgTok, t = T[S.bg]; imgW = 0; vp.style.backgroundColor = t[1]; vp.style.setProperty('--ff', FONTS[S.font][1]);
+  bgLoad(S.bg, (u, w) => { if (k === bgTok) { bgUrl = u; imgW = w; view(); } }); view();
 }
-function view() { const z = S.z; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`; vp.style.backgroundPosition = `${S.px}px ${S.py}px`; vp.style.backgroundSize = bgS.map(s => `${s * z}px ${s * z}px`).join(','); $('#zp').textContent = Math.round(z * 100) + '%'; }
+function view() {
+  const z = S.z, t = T[S.bg], L = [], Z = []; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`;
+  if (S.dots) { L.push(`radial-gradient(circle,${t[2]} 1.6px,transparent 2.2px)`); Z.push(`${32 * z}px ${32 * z}px`); }
+  if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
+  vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(','); vp.style.backgroundPosition = `${S.px}px ${S.py}px`; $('#zp').textContent = Math.round(z * 100) + '%';
+}
+function syncDots() { $('#dots').setAttribute('aria-pressed', !!S.dots); $('#dots').classList.toggle('on', !!S.dots); }
 function zoomAt(f, cx, cy) { const R = vp.getBoundingClientRect(), mx = cx - R.left, my = cy - R.top, n = Math.max(.25, Math.min(3, S.z * f)), k = n / S.z; S.px = mx - (mx - S.px) * k; S.py = my - (my - S.py) * k; S.z = n; view(); save(); }
 const vc = () => { const R = vp.getBoundingClientRect(); return [R.left + R.width / 2, R.top + R.height / 2]; };
 const wpt = m => { const R = vp.getBoundingClientRect(); return [(m.clientX - R.left - S.px) / S.z, (m.clientY - R.top - S.py) / S.z]; };
 
 /* ---------- cards ---------- */
 let wasOpen = {}; // card open/closed state from before it was put into editing
-function render() { wasOpen = {}; world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
+function render() { sel = new Set([...sel].filter(id => D(id))); wasOpen = {}; world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
 function addEl(c) {
   const el = mk('div', cls(c)); el.dataset.id = c.id;
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
-  el.addEventListener('dblclick', e => { if (!RO && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
+  if (sel.has(c.id)) el.classList.add('sel');
+  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
@@ -156,7 +160,7 @@ function bform(init, withGender, done) { // small inline form in a grey bubble; 
 }
 const pctx = (p, items) => { p.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu(e.clientX, e.clientY, items); }; p.title = 'Right-click to edit'; };
 function sceneEd(c) {
-  const w = mk('div', 'ed'), bub = mk('div', 'bub');
+  const w = mk('div', 'ed'), bub = mk('div', 'bub'); bub.appendChild(lyricBubble(c));
   // set
   if (c.set) {
     const p = pill(c.set, SETC); pctx(p, [{ l: 'Edit…', f: () => p.replaceWith(bform({ n: c.set }, false, n => { if (n) { c.set = n; save(); } rebuild(c); })) }, { l: 'Remove', danger: 1, f: () => { c.set = ''; save(); rebuild(c); } }]); bub.appendChild(p);
@@ -205,23 +209,44 @@ function goTo(id) {
   (function f(t) { const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3); S.px = x0 + (x1 - x0) * e; S.py = y0 + (y1 - y0) * e; S.z = z0 + (z1 - z0) * e; view(); if (k < 1) flyT = requestAnimationFrame(f); else save(); })(t0);
 }
 world.addEventListener('pointerdown', e => { p0 = [e.clientX, e.clientY]; }, true);
-world.addEventListener('click', e => { const u = document.elementFromPoint(e.clientX, e.clientY), r = u && u.closest('[data-go]'); /* a dragged card captures the pointer, so look under the cursor */ if (r && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) < 6) goTo(r.dataset.go); });
+world.addEventListener('click', e => {
+  const ly = e.target.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return openLyric(D(ly.dataset.ly), { edit: !RO, dflt: S.font, onChange: c => save('ly' + c.id), onClose: c => { if (els[c.id]) build(els[c.id], c); } });
+  const u = document.elementFromPoint(e.clientX, e.clientY), r = u && u.closest('[data-go]'); /* a dragged card captures the pointer, so look under the cursor */ if (r && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) < 6) goTo(r.dataset.go); });
 // the contents card lists every scene and song, so it re-reads the board whenever anything is saved
 function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
-function drag(el, c) {
+/* ---------- selection, moving, clicking ---------- */
+function setSel(n) { sel.forEach(id => els[id] && els[id].classList.remove('sel')); sel = n; sel.forEach(id => els[id] && els[id].classList.add('sel')); }
+function delMany(ids) {
+  const set = new Set(ids.filter(id => D(id))); if (!set.size) return; if (set.has(ed)) ed = null;
+  S.cards = S.cards.filter(c => !set.has(c.id)); S.links = S.links.filter(([a, b]) => !set.has(a) && !set.has(b));
+  set.forEach(id => { els[id].remove(); delete els[id]; }); setSel(new Set()); links(); syncAdd(); save();
+}
+function dupMany(ids) {
+  const map = {}, made = [];
+  ids.forEach(id => { const c = D(id); if (!c || c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; map[id] = n.id; S.cards.push(n); addEl(n); made.push(n.id); });
+  S.links.slice().forEach(([a, b]) => { if (map[a] && map[b]) S.links.push([map[a], map[b]]); });
+  setSel(new Set(made)); links(); save();
+}
+function clickCard(c, t) { // a click (no drag): body of a scene/song/chart expands or collapses; headers, bubbles and buttons just select
+  if (ed === c.id || document.body.classList.contains('cmode')) return;
+  if (!FOLD.includes(c.type) || t.closest('.hd,.pl,.len,.ex,.th,.dr')) return setSel(new Set([c.id]));
+  clearTimeout(clickT); clickT = setTimeout(() => toggleOpen(c), 230); // short wait so a double-click (edit) doesn't also toggle
+}
+function drag(el, c) { // left button only: right and middle always drag the board (see vp.onpointerdown)
   el.onpointerdown = e => {
-    if (RO || e.button === 1 || e.target.closest('input,textarea,select,canvas,button,.dot,.rz') || (e.button === 2 && e.target.closest('.pl'))) return; // (right-click on a bubble is its own menu)
-    el.setPointerCapture(e.pointerId); el.classList.add('drag');
-    const G = (c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id]).map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
+    if (RO || (e.pointerType !== 'touch' && e.button !== 0) || e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) return;
+    if (e.shiftKey || e.ctrlKey || e.metaKey) { const n = new Set(sel); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); setSel(n); return; }
+    if (!sel.has(c.id)) setSel(new Set());
+    const ids = sel.size > 1 ? [...sel] : c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id], hit = e.target;
+    el.setPointerCapture(e.pointerId); const G = ids.map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
     el.onpointermove = m => {
-      const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY; if (Math.abs(dx) + Math.abs(dy) > 0) mv = true;
-      if (e.button === 2 && !rmoved && Math.hypot(dx, dy) > 4) { rmoved = true; hide(); }
+      const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;
+      if (!mv) { if (Math.hypot(dx, dy) < 5) return; mv = true; el.classList.add('drag'); hide(); }
       G.forEach(([k, x, y]) => { k.x = Math.round(x + dx / S.z); k.y = Math.round(y + dy / S.z); const q = els[k.id]; q.style.left = k.x + 'px'; q.style.top = k.y + 'px'; }); links();
     };
-    el.onpointerup = el.onpointercancel = () => { el.classList.remove('drag'); el.onpointermove = el.onpointerup = el.onpointercancel = null; if (mv) save(); };
+    el.onpointerup = el.onpointercancel = ev => { el.classList.remove('drag'); el.onpointermove = el.onpointerup = el.onpointercancel = null; if (mv) return save(); if (ev.type === 'pointerup') clickCard(c, hit); };
   };
 }
-
 /* ---------- markers + links ---------- */
 function cen(id) { const c = D(id), e = els[id]; return [c.x + e.offsetWidth / 2, c.y + e.offsetHeight / 2]; }
 function links() {
@@ -304,7 +329,7 @@ function convert(c) { // scene <-> song
   const to = c.type === 'scene' ? 'song' : 'scene', was = c.color === defCol(c.type) || c.color === DEF[c.type], el = els[c.id];
   c.type = to; if (was) c.color = defCol(to);
   c.title = c.title.replace(/^(Scene|Song) (\d+)$/, (m, w, n) => (to === 'song' ? 'Song ' : 'Scene ') + n);
-  el.className = cls(c); build(el, c); links(); syncAdd(); save();
+  el.className = cls(c); if (sel.has(c.id)) el.classList.add('sel'); build(el, c); links(); syncAdd(); save();
 }
 function dup(c) { if (c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
 function hide() { cm.style.display = 'none'; }
@@ -323,7 +348,9 @@ function ctx(x, y, t) {
   const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.marker');
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
   if (el) {
-    const c = D(el.dataset.id), E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
+    const c = D(el.dataset.id);
+    if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, { l: 'Bring to front', f: () => { sel.forEach(id => { const m = D(id); m.z = ++zTop; els[id].style.zIndex = m.z; }); save(); } }, '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
+    const E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
     if (c.type === 'marker') {
       const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
         { slider: 'Size', min: 10, max: 48, cur: msz(c), f: v => { c.sz = v; paint(els[c.id], c); links(); save('z' + c.id); } },
@@ -348,26 +375,54 @@ function ctx(x, y, t) {
 }
 
 /* ---------- input wiring ---------- */
-vp.oncontextmenu = e => { e.preventDefault(); if (rmoved) { rmoved = false; return; } ctx(e.clientX, e.clientY, e.target); };
+let pend = null; // some systems fire the context menu on mouse-down; wait for the button to come up so right-drag can still pan
+vp.oncontextmenu = e => { e.preventDefault(); if (rmoved) { rmoved = false; return; } const t = document.elementFromPoint(e.clientX, e.clientY) || e.target; if (e.buttons & 2) pend = [e.clientX, e.clientY, t]; else ctx(e.clientX, e.clientY, t); };
+document.addEventListener('pointerup', e => { if (pend && e.button === 2) { const p = pend; pend = null; if (!rmoved) ctx(p[0], p[1], p[2]); } }, true);
+vp.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no middle-click autoscroll
 let lp, lx0, ly0;
 vp.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; lx0 = e.clientX; ly0 = e.clientY; const t = e.target; lp = setTimeout(() => ctx(lx0, ly0, t), 600); }, true);
 ['pointerup', 'pointercancel'].forEach(n => vp.addEventListener(n, () => clearTimeout(lp), true));
 vp.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - lx0, e.clientY - ly0) > 8) clearTimeout(lp); }, true);
 document.addEventListener('pointerdown', e => {
-  rmoved = false; const inCm = e.target.closest('#cm'); if (!inCm) hide(); flush();
+  rmoved = false; pend = null; const inCm = e.target.closest('#cm'); if (!inCm) hide(); flush();
   if (!e.target.closest('#sh,#shr')) $('#sh').hidden = true;
   if (ed && !inCm && !e.target.closest('[data-id="' + ed + '"]')) setEd(null);
 }, true);
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { hide(); if (S) setEd(null); }
+  if (e.key === 'Escape') { hide(); if (S) { setEd(null); setSel(new Set()); } }
+  const typing = e.target.closest && e.target.closest('input,textarea,select,#ly');
+  if (S && !RO && !typing && sel.size && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); delMany([...sel]); }
+  if (S && !RO && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(S.cards.map(c => c.id))); }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.closest('input,textarea')) { e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo(); }
 });
 document.addEventListener('selectstart', e => { const n = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!n || !n.closest('input:not([readonly]),textarea,#cl,#lnk')) e.preventDefault(); });
 document.addEventListener('dragstart', e => e.preventDefault());
+/* Right or middle button: drag the board from anywhere. A right click that doesn't move opens the edit menu.
+   Left button on empty board: blue selection square. (A finger on the empty board still pans.) */
+function panFrom(e) {
+  const sx = e.clientX - S.px, sy = e.clientY - S.py; let moved = false;
+  vp.onpointermove = m => {
+    if (!moved) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return; moved = true; if (e.button === 2) { rmoved = true; pend = null; hide(); } vp.setPointerCapture(e.pointerId); vp.classList.add('pan'); }
+    S.px = Math.round(m.clientX - sx); S.py = Math.round(m.clientY - sy); view();
+  };
+  vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) save(); };
+}
+function marquee(e) {
+  const R = vp.getBoundingClientRect(), add = e.shiftKey || e.ctrlKey || e.metaKey, base = add ? new Set(sel) : new Set(); let q = null;
+  if (!add) setSel(new Set());
+  vp.onpointermove = m => {
+    const x0 = Math.min(e.clientX, m.clientX), x1 = Math.max(e.clientX, m.clientX), y0 = Math.min(e.clientY, m.clientY), y1 = Math.max(e.clientY, m.clientY);
+    if (!q) { if (x1 - x0 + y1 - y0 < 6) return; q = mk('div', 'mq'); vp.appendChild(q); vp.setPointerCapture(e.pointerId); }
+    q.style.cssText = `left:${x0 - R.left}px;top:${y0 - R.top}px;width:${x1 - x0}px;height:${y1 - y0}px`;
+    const hit = new Set(base); Object.keys(els).forEach(id => { const b = els[id].getBoundingClientRect(); if (b.left < x1 && b.right > x0 && b.top < y1 && b.bottom > y0) hit.add(id); }); setSel(hit);
+  };
+  vp.onpointerup = vp.onpointercancel = () => { if (q) q.remove(); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; };
+}
 vp.onpointerdown = e => {
-  if (!S || e.target !== vp || e.button === 1) return; vp.setPointerCapture(e.pointerId); vp.classList.add('pan'); const sx = e.clientX - S.px, sy = e.clientY - S.py;
-  vp.onpointermove = m => { if (e.button === 2 && !rmoved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 4) { rmoved = true; hide(); } S.px = Math.round(m.clientX - sx); S.py = Math.round(m.clientY - sy); view(); };
-  vp.onpointerup = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = null; save(); };
+  if (!S) return; const touch = e.pointerType === 'touch';
+  if (!touch && (e.button === 1 || e.button === 2)) return panFrom(e);
+  if (e.button !== 0 || e.target !== vp || document.body.classList.contains('cmode')) return;
+  if (touch) panFrom(e); else if (!RO) marquee(e); else panFrom(e);
 };
 vp.addEventListener('wheel', e => { if (!S || (e.target.closest('textarea') && !e.ctrlKey)) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY); }, { passive: false });
 let pd = 0; const td = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
@@ -378,6 +433,10 @@ vp.addEventListener('touchend', () => { pd = 0; });
 document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addCard(b.dataset.add));
 Object.entries(T).forEach(([k, v]) => { const o = mk('option', 0, v[0]); o.value = k; $('#theme').appendChild(o); });
 $('#theme').onchange = e => { S.bg = e.target.value; bg(); save(); };
+Object.entries(FONTS).forEach(([k, v]) => { const o = mk('option', 0, v[0]); o.value = k; $('#font').appendChild(o); });
+$('#font').onchange = e => { S.font = e.target.value; bg(); save(); };
+$('#dots').onclick = () => { S.dots = !S.dots; syncDots(); view(); save(); };
+formatKeys();
 $('#un').onclick = undo; $('#re').onclick = redo;
 $('#zi').onclick = () => zoomAt(1.25, ...vc()); $('#zo').onclick = () => zoomAt(.8, ...vc()); $('#zp').onclick = () => zoomAt(1 / S.z, ...vc());
 $('#stories').onchange = async e => { await pushNow(); await openStory(e.target.value); };

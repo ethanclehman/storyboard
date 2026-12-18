@@ -2,15 +2,29 @@ export const svgU = s => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
 export const nz = ([bf, r, g, b, k, o, z]) => svgU(`<svg xmlns="http://www.w3.org/2000/svg" width="${z}" height="${z}"><filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${bf}" numOctaves="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} ${k} 0 0 0 ${o}"/></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>`);
 
 // name, kind (g = grid lines, t = texture), base color, then line colors or texture layers
+/* Backgrounds are pictures in the images/ folder, named <key>.jpg (e.g. images/sky.jpg), tiled and moving with the board.
+   [label, fallback colour (used until/unless the picture loads), colour of the optional grid dots] */
+export const BGDIR = 'images/', BGEXT = 'jpg';
 export const T = {
-  grid: ['Grid', 'g', '#f4f5f7', 'rgba(60,64,67,.07)', 'rgba(60,64,67,.15)'],
-  gridd: ['Dark grid', 'g', '#202124', 'rgba(255,255,255,.06)', 'rgba(255,255,255,.13)'],
-  parchment: ['Parchment', 't', '#e6d4a9', [[.012, .45, .3, .1, 1.2, -.3, 400], [.8, .35, .22, .05, .6, -.15, 200]]],
-  sky: ['Sky', 't', '#7fbfee', [[.005, 1, 1, 1, 3.2, -1.1, 600]]],
-  kraft: ['Kraft', 't', '#b48a5a', [['.7 .03', .25, .15, .05, 1.2, -.3, 300], [.02, .3, .18, .07, 1.2, -.3, 400]]],
-  chalk: ['Chalkboard', 't', '#2c3b36', [[.008, 1, 1, 1, 1.6, -.6, 500], [.9, 1, 1, 1, .5, -.2, 200]]],
-  linen: ['Linen', 't', '#e9e4d8', [['.9 .02', .4, .35, .25, 1.3, -.45, 200], ['.02 .9', .4, .35, .25, 1.3, -.45, 200]]]
+  white: ['White', '#ffffff', 'rgba(0,0,0,.28)'],
+  black: ['Black', '#141414', 'rgba(255,255,255,.3)'],
+  sky: ['Sky', '#7fbfee', 'rgba(255,255,255,.6)'],
+  parchment: ['Parchment', '#e6d4a9', 'rgba(90,60,20,.38)'],
+  wallpaper: ['Old wallpaper', '#cdb99a', 'rgba(70,40,20,.38)'],
+  stone: ['Stone', '#8d8d8a', 'rgba(0,0,0,.32)'],
+  blocky: ['Blocky', '#6f8fb3', 'rgba(255,255,255,.4)'],
+  ghost: ['Ghost', '#e6eaee', 'rgba(0,0,0,.22)']
 };
+export const bgLoad = (key, cb) => { const u = BGDIR + key + '.' + BGEXT, i = new Image(); i.onload = () => cb(u, i.naturalWidth || 512); i.src = u; }; // silent if the file isn't there
+/* one font for the whole story (cards, markers, notes); the lyric window has its own choice from the same list */
+export const FONTS = {
+  roboto: ['Roboto', "Roboto, 'Helvetica Neue', Arial, sans-serif"],
+  courier: ['Courier', "'Courier Prime', 'Courier New', Courier, monospace"],
+  garamond: ['Garamond', "'EB Garamond', Garamond, 'Times New Roman', serif"],
+  comic: ['Comic Sans', "'Comic Sans MS', 'Comic Neue', 'Chalkboard SE', cursive"],
+  medieval: ['Medieval', "MedievalSharp, 'Old English Text MT', fantasy"]
+};
+export const OPEN = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>';
 export const PAL = ['#673ab7', '#4285f4', '#009688', '#0f9d58', '#f4b400', '#f4801a', '#db4437', '#e91e63', '#607d8b', '#202124'];
 export const DEF = { scene: '#673ab7', song: '#4285f4', sketch: '#0f9d58', marker: '#db4437', context: '#9aa0a6', chars: '#455a64', toc: '#607d8b' };
 export const GC = { m: '#4a90e2', f: '#ec6fa0' }; // character bubbles: blue / pink

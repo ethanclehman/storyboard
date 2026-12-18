@@ -1,4 +1,4 @@
-import { T, DEF } from './consts.js?v=15';
+import { T, DEF, FONTS } from './consts.js?v=16';
 
 const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;
@@ -42,6 +42,7 @@ function clean(d) {
     if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 400, 40, 1600); }
     if (type === 'context') { o.w = lim(c.w, 300, 120, 3000); o.h = lim(c.h, 140, 50, 3000); }
     if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,2}:[0-5]\d$/.test(c.len)) o.len = c.len;
+    if ((type === 'scene' || type === 'song') && c.ly && typeof c.ly === 'object') o.ly = { t: str(c.ly.t, 20000), f: FONTS[c.ly.f] ? c.ly.f : '', b: !!c.ly.b, i: !!c.ly.i, u: !!c.ly.u };
     if (type === 'scene' || type === 'song') {
       o.set = str(c.set, 100); o.chars = arr(c.chars, 60).map(h => ({ n: str(h && h.n, 60), g: gen(h && h.g) }));
       if (Array.isArray(c.segs)) o.segs = c.segs.slice(0, 100).map(g => ({ h: str(g && g.h, 200), t: str(g && g.t, 20000) }));
@@ -51,7 +52,7 @@ function clean(d) {
   });
   const ok = new Set(cards.map(c => c.id));
   const links = (Array.isArray(d.links) ? d.links : []).filter(l => Array.isArray(l) && ok.has(l[0]) && ok.has(l[1])).map(l => [l[0], l[1]]);
-  return { bg: T[d.bg] ? d.bg : 'grid', px: Math.round(num(d.px, 60)), py: Math.round(num(d.py, 40)), z: Math.max(.25, Math.min(3, num(d.z, 1))), cards, links };
+  return { bg: typeof d.bg === 'string' ? d.bg.slice(0, 20) : 'white', ...(typeof d.dots === 'boolean' ? { dots: d.dots } : {}), ...(FONTS[d.font] ? { font: d.font } : {}), px: Math.round(num(d.px, 60)), py: Math.round(num(d.py, 40)), z: Math.max(.25, Math.min(3, num(d.z, 1))), cards, links };
 }
 
 // Accepts a single export, an "export all" file, or a raw story object.
