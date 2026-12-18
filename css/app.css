@@ -5,7 +5,7 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;font:14px/1.4 Roboto,system-ui,sans-serif;background:var(--tb);color:var(--tbi);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-textarea,input:not([readonly]){user-select:text;-webkit-user-select:text}
+textarea,input:not([readonly]),[contenteditable]{user-select:text;-webkit-user-select:text}
 #tb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--tb);box-shadow:0 1px 3px rgba(60,64,67,.3);z-index:50}
 #tb .sep{width:1px;height:24px;background:var(--tbd)}
 #tb select,#tb input,#tb button,#tb .btn{font:500 13.5px var(--ff,Roboto,sans-serif);color:var(--tbi);background:var(--tbl);border:0;border-radius:8px;padding:7px 12px;text-decoration:none}
@@ -243,9 +243,30 @@ select.pl.gry option{color:#202124;background:#fff}
 /* hover + press feedback on anything clickable */
 .bd,.ft,.tr,.pl.ly,.hd,.marker{transition:background-color .12s,filter .12s}
 @media (hover:hover){
-  .card.scene:not(.editing) .bd:hover,.card.song:not(.editing) .bd:hover,.card.chars:not(.editing) .bd:hover,.ft:hover{background-color:#f1f5fb}
-  .hd:hover,.marker:hover,.pl.ly:hover,select.pl.gry:hover{filter:brightness(1.08)}
+  .hd:hover,.marker:hover,.pl.ly:hover,.pl.dd:hover{filter:brightness(1.08)}
 }
-.card.scene:not(.editing) .bd:active,.card.song:not(.editing) .bd:active,.card.chars:not(.editing) .bd:active,.ft:active{background-color:#e3ebf7}
 .hd:active,.marker:active,.pl.ly:active,.ex:active,.plus:active{filter:brightness(.92)}
 .tr:active{background:#dfe3e8}
+
+/* live-styled text editing (no markup shown) */
+.rte{outline:0;min-width:1ch;cursor:text}
+.rte:empty::before,.rte:has(>br:only-child)::before{content:attr(data-ph);opacity:.5;pointer-events:none}
+.tt.rte{background:rgba(255,255,255,.22);border-radius:6px;padding:2px 8px;margin:-2px 0;white-space:nowrap;overflow:hidden}
+.bd .rte.ml{display:block;width:100%;border-bottom:1px solid #dadce0;padding:6px 0;min-height:4.4em;font:400 15.5px/1.5 var(--ff,Roboto,sans-serif);color:#202124;white-space:pre-wrap;word-break:break-word}
+.bd .rte.ml:focus{border-bottom:2px solid var(--c);padding-bottom:5px}
+.sg .rte.ml{width:calc(100% - 14px);margin-left:14px;font-size:14px}
+.sh.rte{display:block;width:100%;border-bottom:1px solid #dadce0;padding:4px 22px 4px 0;color:#202124;white-space:nowrap;overflow:hidden}
+.sh.rte:focus{border-bottom:2px solid var(--c)}
+.cr .rte.cin{flex:1;min-width:0;background:rgba(255,255,255,.24);border-radius:6px;color:#fff;font:500 15px var(--ff,Roboto,sans-serif);padding:4px 8px;white-space:nowrap;overflow:hidden}
+.cr .rte.ml{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:6px;padding:6px 8px;margin-top:6px;min-height:3em}
+.cr .rte.ml:focus{border:0;padding:6px 8px}
+.card.context .rte.ctxe{display:block;height:100%;overflow:auto;border:0;padding:0;min-height:0;font:400 15.5px/1.5 var(--ff,Roboto,sans-serif);color:#202124;white-space:pre-wrap;word-break:break-word}
+.marker .rte{min-width:2ch;background:rgba(255,255,255,.22);border-radius:999px;padding:.15em .5em;color:inherit;font:inherit;white-space:nowrap}
+/* "Set ▾" / "Character ▾" bubbles: the whole bubble opens the list */
+.pl.dd{position:relative;cursor:pointer}
+.pl.dd select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+/* one shared glow + pointer for the body and the arrow bar of a scene / song / chart */
+.card:is(.scene,.song,.chars):not(.editing) :is(.bd,.ft),.pl.ly,.tr,.plus,.ex{cursor:pointer}
+@media (hover:hover){.card:is(.scene,.song,.chars):not(.editing):has(:is(.bd,.ft):hover) :is(.bd,.ft){background-color:#f1f5fb}}
+.card:is(.scene,.song,.chars):not(.editing):has(:is(.bd,.ft):active) :is(.bd,.ft){background-color:#e3ebf7}
+.bd,.ft{transition:background-color .12s}

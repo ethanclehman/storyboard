@@ -14,3 +14,5 @@ html,body{touch-action:none;-webkit-text-size-adjust:100%}
 #world.gest{will-change:transform}
 #hm{white-space:nowrap;width:max-content}
 button,a,input,textarea,label{touch-action:manipulation}
+.bgl{position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;will-change:transform;background-repeat:repeat}
+.bgl[hidden]{display:none}
