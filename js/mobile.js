@@ -1,41 +1,50 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=16';
-import { norm, cls, paintEl, ro, setOpen, openLyric } from './cards.js?v=16';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=17';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans } from './cards.js?v=17';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=16';
-import { exportStory } from './io.js?v=16';
+import { initComments } from './comments.js?v=17';
+import { exportStory } from './io.js?v=17';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
 let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = '', imgW = 0, bgTok = 0, raf = 0;
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
-// full=false while fingers are down: the background picture is hidden and not resized (re-rendering it is what makes pinching stutter)
-function paintBg(full) {
-  const t = T[S.bg], z = S.z, L = [], Z = []; vp.style.backgroundPosition = `${S.px}px ${S.py}px`; if (!full) return;
-  if (S.dots) { L.push(`radial-gradient(circle,${t[2]} 1.6px,transparent 2.2px)`); Z.push(`${32 * z}px ${32 * z}px`); }
+// the dots and the picture stay visible while dragging/pinching; when only the position changed (a drag) just the offset is updated
+let lastZ = 0;
+function paintBg() {
+  const t = T[S.bg], z = S.z; vp.style.backgroundPosition = `${S.px}px ${S.py}px`;
+  const key = z + '|' + imgW + '|' + S.dots + '|' + S.bg; if (key === lastZ) return; lastZ = key;
+  const L = [], Z = [];
+  if (S.dots) { const r = Math.max(.7, 1.7 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .7}px)`); Z.push(`${32 * z}px ${32 * z}px`); }
   if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
   vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(',');
 }
 function view(full = true) {
   const z = S.z; world.style.transform = `translate3d(${S.px}px,${S.py}px,0) scale(${z})`; // comment notes live in the world, so they scale with the board
   if (DEBUG) dbg.textContent = BUILD + ' ' + `z ${S.z.toFixed(2)}  x ${Math.round(S.px)}  y ${Math.round(S.py)}`;
-  paintBg(full);
+  paintBg();
 }
 // add ?debug to the URL for a live z / x / y readout
-const BUILD = 'build 16', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 17', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); };
 function bg() {
   const k = ++bgTok, t = T[S.bg]; imgW = 0; vp.style.backgroundColor = t[1]; vp.style.setProperty('--ff', FONTS[S.font][1]);
-  bgLoad(S.bg, (u, w) => { if (k === bgTok) { bgUrl = u; imgW = w; paintBg(true); } }); paintBg(true);
+  lastZ = 0; bgLoad(S.bg, (u, w) => { if (k === bgTok) { bgUrl = u; imgW = w; paintBg(); } }); paintBg();
 }
 
 /* ---- read-only rendering ---- */
 function build(c) {
   let el = els[c.id]; if (!el) { el = els[c.id] = mk('div'); el.dataset.id = c.id; world.appendChild(el); }
   el.className = cls(c); el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`;
-  paintEl(el, c); ro(el, c, S);
+  paintEl(el, c); ro(el, c, S, { close: lc => toggleLyric(lc.of) });
+}
+function toggleLyric(id) { // tapping the Lyric bubble pops it out onto the board (just for viewing)
+  const o = D(id); if (!o) return; const ex = S.cards.find(x => x.type === 'lyric' && x.of === id);
+  if (ex) { S.cards = S.cards.filter(x => x !== ex); if (els[ex.id]) { els[ex.id].remove(); delete els[ex.id]; } return; }
+  const p = o.ly && o.ly.pos || {}, c = { id: 'ly-' + id, type: 'lyric', of: id, x: p.x != null ? p.x : o.x + 420, y: p.y != null ? p.y : o.y, z: 9999, w: p.w || 380, h: p.h || 280 };
+  S.cards.push(c); build(c);
 }
 function links() {
   const sv = $('#lk'); if (!sv) return; let h = '';
@@ -74,7 +83,6 @@ vp.addEventListener('touchmove', e => {
   if (!S || !g) return; if (e.cancelable) e.preventDefault();
   const t = info(e); if (t.n !== g.n) return rebase(e);
   if (t.n === 1 && !g.m) { if (Math.hypot(t.cx - g.cx, t.cy - g.cy) < 6) return; g.m = true; } // small jitter stays a tap
-  vp.style.backgroundImage = 'none'; // the background re-renders slowly while scaling; hidden until fingers lift
   const R = g.R, z = Math.max(MINZ, Math.min(MAXZ, g.z * t.d / g.d)),
     wx = (g.cx - R.left - g.px) / g.z, wy = (g.cy - R.top - g.py) / g.z;
   S.z = z; S.px = t.cx - R.left - wx * z; S.py = t.cy - R.top - wy * z; sched();
@@ -106,7 +114,7 @@ vp.addEventListener('pointerup', e => {
   const s = tp; tp = null;
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
-  const ly = u && u.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return openLyric(D(ly.dataset.ly), { dflt: S.font });
+  const ly = u && u.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return toggleLyric(ly.dataset.ly);
   const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
 }, true);
 
@@ -115,7 +123,7 @@ async function open(id) {
   const row = await db.loadStory(id);
   if (!row) { msg('This story is private or doesn’t exist'); return; }
   cur = id; meta = row; S = row.data && row.data.cards ? row.data : { bg: 'white', dots: true, cards: [], links: [] };
-  norm(S); S.links = S.links || [];
+  norm(S); dropOrphans(S); S.links = S.links || [];
   $('#mtitle').textContent = row.name; document.title = row.name; msg('');
   bg(); world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(build); fit(); links();
   $('#exp').hidden = !(me && row.owner === me.id); C.reload();

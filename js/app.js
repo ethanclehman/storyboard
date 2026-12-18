@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=16';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, openLyric, formatKeys } from './cards.js?v=16';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=17';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, formatKeys } from './cards.js?v=17';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=16';
-import { exportStory, readImport, pickFile } from './io.js?v=16';
+import { initComments } from './comments.js?v=17';
+import { exportStory, readImport, pickFile } from './io.js?v=17';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -54,7 +54,7 @@ async function openStory(id) {
   if (!row) { msg('This story is private or doesn’t exist'); return false; }
   cur = id; ed = null; meta = { id, name: row.name, is_public: row.is_public, owner: row.owner };
   S = row.data && row.data.cards ? row.data : blank();
-  norm(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
+  norm(S); dropOrphans(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
   resetHist(); nm.value = meta.name; $('#theme').value = S.bg; $('#font').value = S.font; syncDots(); msg(''); bg(); render();
   if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
@@ -68,7 +68,7 @@ function bg() { // picture backgrounds (images/<key>.jpg); the colour shows if t
 }
 function view() {
   const z = S.z, t = T[S.bg], L = [], Z = []; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`;
-  if (S.dots) { L.push(`radial-gradient(circle,${t[2]} 1.6px,transparent 2.2px)`); Z.push(`${32 * z}px ${32 * z}px`); }
+  if (S.dots) { const r = Math.max(.7, 1.7 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .7}px)`); Z.push(`${32 * z}px ${32 * z}px`); } // dots grow and shrink with the zoom
   if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
   vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(','); vp.style.backgroundPosition = `${S.px}px ${S.py}px`; $('#zp').textContent = Math.round(z * 100) + '%';
 }
@@ -85,20 +85,25 @@ function addEl(c) {
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
   if (sel.has(c.id)) el.classList.add('sel');
-  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
-  const el = els[c.id]; if (c.type === 'marker' || c.type === 'context') { fn(); return links(); }
+  const el = els[c.id]; if (c.type === 'marker' || c.type === 'context' || c.type === 'lyric') { fn(); return links(); }
   const w0 = el.offsetWidth, h0 = el.offsetHeight; el.style.transition = 'none'; el.style.width = el.style.height = ''; fn();
   const w1 = el.offsetWidth, h1 = el.offsetHeight;
   if (w0 === w1 && h0 === h1) { el.style.transition = ''; return links(); }
   el.style.width = w0 + 'px'; el.style.height = h0 + 'px'; void el.offsetWidth; el.classList.add('anim');
-  el.style.transition = 'width .28s cubic-bezier(.2,0,0,1),height .28s cubic-bezier(.2,0,0,1)'; el.style.width = w1 + 'px'; el.style.height = h1 + 'px';
-  clearTimeout(el._t); el._t = setTimeout(() => { el.style.transition = el.style.width = el.style.height = ''; el.classList.remove('anim'); links(); }, 320);
-  const t0 = performance.now(); (function f() { links(); if (performance.now() - t0 < 330) requestAnimationFrame(f); })();
+  el.style.transition = 'width .2s cubic-bezier(.2,0,0,1),height .2s cubic-bezier(.2,0,0,1)'; el.style.width = w1 + 'px'; el.style.height = h1 + 'px';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.transition = el.style.width = el.style.height = ''; el.classList.remove('anim'); links(); }, 240);
+  const t0 = performance.now(); (function f() { links(); if (performance.now() - t0 < 250) requestAnimationFrame(f); })();
 }
 const FOLD = ['scene', 'song', 'chars'];
+function toggleLyric(id) { // the Lyric bubble pops the lyric out as a card on the board (or closes it again)
+  const o = D(id); if (!o) return; const ex = S.cards.find(x => x.type === 'lyric' && x.of === id); if (ex) return delMany([ex.id]);
+  o.ly = o.ly || { t: '', f: '', b: false, i: false, u: false }; const p = o.ly.pos || {};
+  addCard('lyric', p.x != null ? p.x : o.x + 420, p.y != null ? p.y : o.y, { of: id, w: p.w || 380, h: p.h || 280 }, 1);
+}
 let lastCol = {}; try { lastCol = JSON.parse(localStorage.getItem('sb:lc') || '{}') || {}; } catch (e) { lastCol = {}; }
 const defCol = k => /^#[0-9a-f]{6}$/i.test(lastCol[k]) ? lastCol[k] : (DEF[k] || DEF.marker); // new things start in the colour last used for that feature
 const ckey = c => c.type === 'marker' ? c.kind : c.type;
@@ -118,8 +123,8 @@ function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' 
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
   if (c.type === 'marker') return buildMark(el, c, E);
-  const o = { ex: toggleOpen, len: RO ? null : setLen };
-  if (E) {
+  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]) };
+  if (E && c.type !== 'lyric') {
     { const t = mk('input', 'tt'); t.value = c.title; t.oninput = () => { c.title = t.value; save('t' + c.id); }; o.title = t; }
     if (c.type === 'sketch') o.pic = drawer(c);
     else if (c.type === 'context') o.body = ctxEd(c);
@@ -127,7 +132,7 @@ function build(el, c) {
     else if (c.type === 'chars') o.body = charsEd(c);
   }
   ro(el, c, S, o);
-  if (c.type === 'context' && !RO) el.appendChild(resizer(el, c));
+  if ((c.type === 'context' || c.type === 'lyric') && !RO) el.appendChild(resizer(el, c));
   drag(el, c);
 }
 function buildMark(el, c, E) {
@@ -210,27 +215,30 @@ function goTo(id) {
 }
 world.addEventListener('pointerdown', e => { p0 = [e.clientX, e.clientY]; }, true);
 world.addEventListener('click', e => {
-  const ly = e.target.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return openLyric(D(ly.dataset.ly), { edit: !RO, dflt: S.font, onChange: c => save('ly' + c.id), onClose: c => { if (els[c.id]) build(els[c.id], c); } });
+  const ly = e.target.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return RO ? 0 : toggleLyric(ly.dataset.ly);
   const u = document.elementFromPoint(e.clientX, e.clientY), r = u && u.closest('[data-go]'); /* a dragged card captures the pointer, so look under the cursor */ if (r && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) < 6) goTo(r.dataset.go); });
 // the contents card lists every scene and song, so it re-reads the board whenever anything is saved
 function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
 /* ---------- selection, moving, clicking ---------- */
 function setSel(n) { sel.forEach(id => els[id] && els[id].classList.remove('sel')); sel = n; sel.forEach(id => els[id] && els[id].classList.add('sel')); }
+function delCard(c) { delMany([c.id]); }
+function keepPos(c) { if (c && c.type === 'lyric') { const o = D(c.of); if (o) { o.ly = o.ly || { t: '', f: '', b: false, i: false, u: false }; o.ly.pos = { x: c.x, y: c.y, w: c.w, h: c.h }; } } } // closing a lyric remembers where it was
 function delMany(ids) {
-  const set = new Set(ids.filter(id => D(id))); if (!set.size) return; if (set.has(ed)) ed = null;
+  const set = new Set(ids.filter(id => D(id))); S.cards.forEach(c => { if (c.type === 'lyric' && set.has(c.of)) set.add(c.id); }); if (!set.size) return; if (set.has(ed)) ed = null;
+  set.forEach(id => keepPos(D(id)));
   S.cards = S.cards.filter(c => !set.has(c.id)); S.links = S.links.filter(([a, b]) => !set.has(a) && !set.has(b));
   set.forEach(id => { els[id].remove(); delete els[id]; }); setSel(new Set()); links(); syncAdd(); save();
 }
 function dupMany(ids) {
   const map = {}, made = [];
-  ids.forEach(id => { const c = D(id); if (!c || c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; map[id] = n.id; S.cards.push(n); addEl(n); made.push(n.id); });
+  ids.forEach(id => { const c = D(id); if (!c || c.type === 'chars' || c.type === 'toc' || c.type === 'lyric') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; map[id] = n.id; S.cards.push(n); addEl(n); made.push(n.id); });
   S.links.slice().forEach(([a, b]) => { if (map[a] && map[b]) S.links.push([map[a], map[b]]); });
   setSel(new Set(made)); links(); save();
 }
 function clickCard(c, t) { // a click (no drag): body of a scene/song/chart expands or collapses; headers, bubbles and buttons just select
   if (ed === c.id || document.body.classList.contains('cmode')) return;
   if (!FOLD.includes(c.type) || t.closest('.hd,.pl,.len,.ex,.th,.dr')) return setSel(new Set([c.id]));
-  clearTimeout(clickT); clickT = setTimeout(() => toggleOpen(c), 230); // short wait so a double-click (edit) doesn't also toggle
+  toggleOpen(c); // instant (a double-click just toggles twice, then edits)
 }
 function drag(el, c) { // left button only: right and middle always drag the board (see vp.onpointerdown)
   el.onpointerdown = e => {
@@ -315,7 +323,7 @@ function flood(g, x, y, col) {
 }
 
 /* ---------- actions + menus ---------- */
-const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: 'Context', chars: 'Characters', toc: 'Table of Contents' };
+const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: 'Context', chars: 'Characters', toc: 'Table of Contents', lyric: '' };
 function syncAdd() { ['chars', 'toc'].forEach(t => { const has = !!S && S.cards.some(c => c.type === t); document.querySelectorAll(`[data-add="${t}"]`).forEach(b => { b.hidden = has; }); }); }
 function addCard(type, x, y, props, quiet) {
   if ((type === 'chars' || type === 'toc') && S.cards.some(c => c.type === type)) return; // only one of each
@@ -324,14 +332,13 @@ function addCard(type, x, y, props, quiet) {
     title: NAMES[type] + (/^(scene|song|sketch)$/.test(type) ? n : ''), text: type === 'marker' ? 'Marker' : '', meta: '', open: false, sketch: false, img: null, size: 2 };
   Object.assign(c, props || {}); norm({ cards: [c] }); S.cards.push(c); addEl(c); links(); syncAdd(); save(); if (!quiet) setEd(c.id); return c;
 }
-function delCard(c) { if (ed === c.id) ed = null; S.cards = S.cards.filter(x => x !== c); S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); els[c.id].remove(); delete els[c.id]; links(); syncAdd(); save(); }
 function convert(c) { // scene <-> song
   const to = c.type === 'scene' ? 'song' : 'scene', was = c.color === defCol(c.type) || c.color === DEF[c.type], el = els[c.id];
   c.type = to; if (was) c.color = defCol(to);
   c.title = c.title.replace(/^(Scene|Song) (\d+)$/, (m, w, n) => (to === 'song' ? 'Song ' : 'Scene ') + n);
   el.className = cls(c); if (sel.has(c.id)) el.classList.add('sel'); build(el, c); links(); syncAdd(); save();
 }
-function dup(c) { if (c.type === 'chars' || c.type === 'toc') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
+function dup(c) { if (c.type === 'chars' || c.type === 'toc' || c.type === 'lyric') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
 function hide() { cm.style.display = 'none'; }
 function menu(x, y, items) {
   cm.innerHTML = ''; items.forEach(it => {
@@ -350,6 +357,7 @@ function ctx(x, y, t) {
   if (el) {
     const c = D(el.dataset.id);
     if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, { l: 'Bring to front', f: () => { sel.forEach(id => { const m = D(id); m.z = ++zTop; els[id].style.zIndex = m.z; }); save(); } }, '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
+    if (c.type === 'lyric') return menu(x, y, [{ l: 'Close lyric', f: () => delMany([c.id]) }, { colors: 1, cur: c.color, f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }]);
     const E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
     if (c.type === 'marker') {
       const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
@@ -400,12 +408,12 @@ document.addEventListener('dragstart', e => e.preventDefault());
 /* Right or middle button: drag the board from anywhere. A right click that doesn't move opens the edit menu.
    Left button on empty board: blue selection square. (A finger on the empty board still pans.) */
 function panFrom(e) {
-  const sx = e.clientX - S.px, sy = e.clientY - S.py; let moved = false;
+  let lx = e.clientX, ly = e.clientY, moved = false; // moves are applied as steps, so zooming mid-drag can't make it jump
   vp.onpointermove = m => {
     if (!moved) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return; moved = true; if (e.button === 2) { rmoved = true; pend = null; hide(); } vp.setPointerCapture(e.pointerId); vp.classList.add('pan'); }
-    S.px = Math.round(m.clientX - sx); S.py = Math.round(m.clientY - sy); view();
+    S.px += m.clientX - lx; S.py += m.clientY - ly; lx = m.clientX; ly = m.clientY; view();
   };
-  vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) save(); };
+  vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) { S.px = Math.round(S.px); S.py = Math.round(S.py); view(); save(); } };
 }
 function marquee(e) {
   const R = vp.getBoundingClientRect(), add = e.shiftKey || e.ctrlKey || e.metaKey, base = add ? new Set(sel) : new Set(); let q = null;

@@ -1,6 +1,6 @@
-import { T, DEF, FONTS } from './consts.js?v=16';
+import { T, DEF, FONTS } from './consts.js?v=17';
 
-const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc'];
+const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc', 'lyric'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const lim = (v, d, lo, hi) => Math.max(lo, Math.min(hi, Math.round(num(v, d)))), arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], gen = g => g === 'f' ? 'f' : 'm';
@@ -41,8 +41,9 @@ function clean(d) {
     };
     if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 400, 40, 1600); }
     if (type === 'context') { o.w = lim(c.w, 300, 120, 3000); o.h = lim(c.h, 140, 50, 3000); }
+    if (type === 'lyric') { o.of = str(c.of, 20); o.w = lim(c.w, 380, 160, 3000); o.h = lim(c.h, 280, 100, 3000); }
     if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,2}:[0-5]\d$/.test(c.len)) o.len = c.len;
-    if ((type === 'scene' || type === 'song') && c.ly && typeof c.ly === 'object') o.ly = { t: str(c.ly.t, 20000), f: FONTS[c.ly.f] ? c.ly.f : '', b: !!c.ly.b, i: !!c.ly.i, u: !!c.ly.u };
+    if ((type === 'scene' || type === 'song') && c.ly && typeof c.ly === 'object') o.ly = { t: str(c.ly.t, 20000), f: FONTS[c.ly.f] ? c.ly.f : '', b: !!c.ly.b, i: !!c.ly.i, u: !!c.ly.u, ...(c.ly.pos && typeof c.ly.pos === 'object' ? { pos: { x: Math.round(num(c.ly.pos.x, 0)), y: Math.round(num(c.ly.pos.y, 0)), w: lim(c.ly.pos.w, 380, 160, 3000), h: lim(c.ly.pos.h, 280, 100, 3000) } } : {}) };
     if (type === 'scene' || type === 'song') {
       o.set = str(c.set, 100); o.chars = arr(c.chars, 60).map(h => ({ n: str(h && h.n, 60), g: gen(h && h.g) }));
       if (Array.isArray(c.segs)) o.segs = c.segs.slice(0, 100).map(g => ({ h: str(g && g.h, 200), t: str(g && g.t, 20000) }));

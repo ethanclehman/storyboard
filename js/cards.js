@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=16';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=17';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -21,17 +21,20 @@ export function norm(S) {
     }
     if (c.type === 'chars') c.list = arr(c.list);
     if (c.type === 'context') { c.w = c.w || 300; c.h = c.h || 170; if (!c.title) c.title = 'Context'; }
+    if (c.type === 'lyric') { c.w = c.w || 380; c.h = c.h || 280; }
   });
   return S;
 }
 
+// a lyric card belongs to a scene or song (c.of); without its owner it goes away
+export const dropOrphans = S => { S.cards = S.cards.filter(c => c.type !== 'lyric' || S.cards.some(o => o.id === c.of)); return S; };
 export function paintEl(el, c) {
   const k = col(c); el.style.setProperty('--c', k); el.style.setProperty('--ci', ink(k));
   if (c.type === 'marker') {
     el.style.setProperty('--m', msz(c) + 'px'); el.style.setProperty('--d', (c.drop || 160) + 'px');
     ['marker', 'title', 'act'].forEach(n => el.classList.toggle('k-' + n, c.kind === n));
   }
-  if (c.type === 'context') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
+  if (c.type === 'context' || c.type === 'lyric') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
 }
 
 /* **bold**, *italic*, __underline__ (typed with Ctrl/Cmd + B / I / U) */
@@ -50,7 +53,7 @@ const rt = (c, t) => rich(mk('div', c), t);
 export function formatKeys() { // Ctrl/Cmd + B / I / U wraps the selected text (or drops a pair of markers) in any text field
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), t = e.target;
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || !'biu'.includes(k) || k.length !== 1 || !t.matches || !t.matches('textarea,input:not([type]),input[type=text]') || t.closest('#ly')) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !'biu'.includes(k) || k.length !== 1 || !t.matches || !t.matches('textarea,input:not([type]),input[type=text]') || t.closest('.card.lyric')) return;
     e.preventDefault(); const M = k === 'b' ? '**' : k === 'i' ? '*' : '__', v = t.value, a = t.selectionStart, b = t.selectionEnd, L = M.length;
     const wrapped = v.slice(a - L, a) === M && v.slice(b, b + L) === M && (M !== '*' || (v[a - 2] !== '*' && v[b + 1] !== '*'));
     if (wrapped) { t.setRangeText(v.slice(a, b), a - L, b + L, 'end'); t.setSelectionRange(a - L, b - L); }
@@ -68,30 +71,6 @@ export function setOpen(el, c) {
 }
 export function lyricBubble(c) { // the first, grey bubble: opens the lyric window
   const b = mk('button', 'pl gry ly'), i = mk('span', 'oi'); b.type = 'button'; b.dataset.ly = c.id; b.setAttribute('aria-label', 'Open lyric'); i.innerHTML = OPEN; b.append('Lyric', i); return b;
-}
-export function closeLyric() { const o = document.getElementById('ly'); if (o) { o._close(); } }
-export function openLyric(c, o = {}) {
-  closeLyric(); const edit = !!o.edit, y = c.ly = c.ly || { t: '', f: '', b: false, i: false, u: false };
-  const ov = mk('div'), p = mk('div', 'lyp'), hd = mk('div', 'lyh'), fs = mk('select'), x = mk('button', 'lyx', '✕'), tx = edit ? mk('textarea') : mk('div', 'lyt');
-  ov.id = 'ly'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Lyric'); fs.setAttribute('aria-label', 'Font');
-  Object.entries(FONTS).forEach(([k, v]) => fs.appendChild(Object.assign(mk('option', 0, v[0]), { value: k })));
-  fs.value = FONTS[y.f] ? y.f : (FONTS[o.dflt] ? o.dflt : 'roboto');
-  const st = {}; [['b', 'B', 'Bold'], ['i', 'I', 'Italic'], ['u', 'U', 'Underline']].forEach(([k, l, t]) => { const bt = mk('button', 'lyb ' + k, l); bt.title = t + ' (Ctrl/Cmd+' + l + ')'; bt.setAttribute('aria-label', t); st[k] = bt; bt.onclick = () => flip(k); });
-  const paint = () => { tx.style.fontFamily = FONTS[fs.value][1]; tx.style.fontWeight = y.b ? '700' : '400'; tx.style.fontStyle = y.i ? 'italic' : 'normal'; tx.style.textDecoration = y.u ? 'underline' : 'none'; Object.keys(st).forEach(k => st[k].classList.toggle('on', !!y[k])); };
-  const flip = k => { if (!edit) return; y[k] = !y[k]; paint(); o.onChange && o.onChange(c); };
-  hd.append(mk('b', 'lyn', 'Lyric'), fs, st.b, st.i, st.u, x);
-  if (edit) { tx.value = y.t || ''; tx.placeholder = ''; tx.oninput = () => { y.t = tx.value; o.onChange && o.onChange(c); }; } else { const i = mk('div'); rich(i, y.t || ''); tx.appendChild(i); }
-  fs.disabled = !edit; Object.values(st).forEach(b => { b.disabled = !edit; });
-  fs.onchange = () => { y.f = fs.value; paint(); o.onChange && o.onChange(c); };
-  p.append(hd, tx); ov.appendChild(p); document.body.appendChild(ov); paint();
-  ov._close = () => { ov.remove(); document.removeEventListener('keydown', kd, true); o.onClose && o.onClose(c); };
-  const kd = e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ov._close(); return; }
-    const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && !e.altKey && 'biu'.includes(k) && k.length === 1) { e.preventDefault(); e.stopPropagation(); flip(k); }
-  };
-  document.addEventListener('keydown', kd, true);
-  x.onclick = () => ov._close(); ov.onpointerdown = e => { if (e.target === ov) ov._close(); };
-  if (edit) tx.focus();
 }
 export const pill = (t, bg) => { const p = mk('span', 'pl', t || '\u00a0'); p.style.background = bg; return p; };
 
@@ -118,7 +97,7 @@ export function tocList(S) {
   rows.forEach(({ c, act, dur, l, e }) => {
     if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.append(mk('span', 0, c.text || 'Act'), mk('i'), mk('em', 0, f(dur))); w.appendChild(d); return; }
     const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c);
-    if (c.type === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; r.appendChild(i); }
+    { const i = mk('span', 'ico'); i.innerHTML = c.type === 'song' ? NOTE : DOT; r.appendChild(i); } // music note for songs, a dot for scenes
     r.append(rich(mk('span', 'tn'), c.title || '\u00a0'), mk('span', 'ts', f(l) + ' / ' + f(e))); w.appendChild(r);
   });
   if (rows.some(r => !r.act)) { const t = mk('div', 'tot'); t.append(mk('span', 0, 'Total running time'), mk('b', 0, f(total))); w.appendChild(t); }
@@ -179,10 +158,27 @@ function foot(el, c, o) {
   if (f.childNodes.length) el.appendChild(f);
 }
 
+function lyricCard(el, c, S, o) { // the lyric, popped out onto the board as a card of its own
+  const own = S.cards.find(x => x.id === c.of); el.classList.remove('open'); if (!own) return;
+  const y = own.ly = own.ly || { t: '', f: '', b: false, i: false, u: false }, edit = !!o.edit, say = () => o.change && o.change(own);
+  const hd = mk('div', 'hd'), bd = mk('div', 'bd'), fs = mk('select'), x = mk('button', 'lyx', '✕'), tx = edit ? mk('textarea') : mk('div', 'lyt'), st = {};
+  fs.setAttribute('aria-label', 'Font'); Object.entries(FONTS).forEach(([k, v]) => fs.appendChild(Object.assign(mk('option', 0, v[0]), { value: k }))); fs.value = FONTS[y.f] ? y.f : (FONTS[S.font] ? S.font : 'roboto');
+  const paint = () => { tx.style.fontFamily = FONTS[fs.value][1]; tx.style.fontWeight = y.b ? '700' : '400'; tx.style.fontStyle = y.i ? 'italic' : 'normal'; tx.style.textDecoration = y.u ? 'underline' : 'none'; Object.keys(st).forEach(k => st[k].classList.toggle('on', !!y[k])); };
+  const flip = k => { y[k] = !y[k]; paint(); say(); };
+  [['b', 'B', 'Bold'], ['i', 'I', 'Italic'], ['u', 'U', 'Underline']].forEach(([k, l, t]) => { const b = mk('button', 'lyb ' + k, l); b.title = t + ' (Ctrl/Cmd+' + l + ')'; b.setAttribute('aria-label', t); b.onclick = () => flip(k); st[k] = b; });
+  x.setAttribute('aria-label', 'Close lyric'); x.onclick = () => o.close && o.close(c); fs.onchange = () => { y.f = fs.value; paint(); say(); };
+  hd.appendChild(mk('div', 'tt', 'Lyric' + (own.title ? ' · ' + own.title.replace(/[*_]/g, '') : '')));
+  if (edit) hd.append(fs, st.b, st.i, st.u); hd.appendChild(x);
+  if (edit) { tx.value = y.t || ''; tx.oninput = () => { y.t = tx.value; say(); }; tx.onkeydown = e => { const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && !e.altKey && 'biu'.includes(k) && k.length === 1) { e.preventDefault(); flip(k); } }; }
+  else { const i = mk('div'); rich(i, y.t || ''); tx.appendChild(i); }
+  bd.appendChild(tx); el.append(hd, bd); paint();
+}
+
 /* o: { ex(c), len(c, input), title, body, pic, mid, dot } — the editor passes inputs in place of the read-only bits */
 export function ro(el, c, S, o = {}) {
   if (c.type === 'marker') return marker(el, c, o);
   el.innerHTML = '';
+  if (c.type === 'lyric') return lyricCard(el, c, S, o);
   const t = c.type, open = !!c.open, sk = t === 'sketch';
   el.classList.toggle('open', open && !sk);
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), img = cl => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cl); i.src = c.img; i.alt = ''; return i; };

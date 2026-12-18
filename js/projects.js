@@ -1,7 +1,7 @@
 import * as db from './supa.js';
 import { mk } from './consts.js';
 import { showAuth } from './auth.js';
-import { exportStory, exportAll, pickFile, readImport } from './io.js?v=16';
+import { exportStory, exportAll, pickFile, readImport } from './io.js?v=17';
 
 const $ = s => document.querySelector(s);
 let me = null, rows = [];
