@@ -206,7 +206,7 @@ body.cmode #vp,body.cmode .card,body.cmode .marker,body.cmode .hd{cursor:crossha
 .ib button{font:500 14px var(--ff,Roboto,sans-serif);border:0;border-radius:8px;padding:10px 16px;cursor:pointer;width:100%}
 
 /* squash/expand instead of fading: collapsed content sits in a 0-height grid row that opens with the card */
-.xw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.2,0,0,1)}
+.xw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s cubic-bezier(.2,0,0,1)}
 .xw>.xi{overflow:hidden;min-height:0}
 .card.open .xw{grid-template-rows:1fr}
 .card:not(.open) .bd.hm,.card:not(.open) .sg.nh{display:none}
@@ -225,18 +225,27 @@ select.pl.gry option{color:#202124;background:#fff}
 .card.sel,.marker.sel{outline:3px solid #0b8cff;outline-offset:3px}
 .mq{position:absolute;z-index:9999;border:2px solid #0b8cff;background:rgba(11,140,255,.16);border-radius:3px;pointer-events:none}
 #dots.on{background:#202124;color:#fff}
-/* lyric bubble + window */
+/* lyric bubble + the lyric card */
 .pl.ly{border:0;cursor:pointer;font-family:inherit}
 .pl .oi{display:inline-flex}
-#ly{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;background:rgba(0,0,0,.5);padding:14px}
-.lyp{display:flex;flex-direction:column;width:min(680px,100%);max-height:88vh;background:#fff;color:#202124;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.4);overflow:hidden}
-.lyh{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#9aa0a6;color:#fff;flex-wrap:wrap}
-.lyn{flex:1;font:500 17px Roboto,sans-serif;min-width:60px}
-.lyh select{font:500 14px Roboto,sans-serif;border:0;border-radius:8px;padding:6px 8px;background:#fff;color:#202124;max-width:150px}
-.lyb,.lyx{width:34px;height:34px;border:0;border-radius:8px;background:rgba(255,255,255,.25);color:#fff;font:500 16px Roboto,sans-serif;cursor:pointer;padding:0}
+.card.lyric{display:flex;flex-direction:column}
+.card.lyric .hd{gap:6px;padding:8px 10px 8px 14px}
+.card.lyric .hd .tt{font-size:16px}
+.card.lyric .hd select{font:500 13px var(--ff,Roboto,sans-serif);border:0;border-radius:8px;padding:5px 6px;background:#fff;color:#202124;max-width:112px;cursor:pointer}
+.lyb,.lyx{flex:none;width:28px;height:28px;border:0;border-radius:7px;background:rgba(255,255,255,.28);color:inherit;font:500 14px var(--ff,Roboto,sans-serif);cursor:pointer;padding:0}
 .lyb.i{font-style:italic;font-family:Georgia,serif}.lyb.u{text-decoration:underline}.lyb.b{font-weight:700}
 .lyb.on{background:#fff;color:#202124}
-.lyb:disabled,.lyh select:disabled{opacity:.6;cursor:default}
-.lyp textarea,.lyt{flex:1;min-height:46vh;width:100%;border:0;outline:0;resize:none;padding:22px 26px;font-size:22px;line-height:1.65;text-align:center;background:#fff;color:#202124;white-space:pre-wrap;overflow:auto}
-.lyt{display:flex;align-items:center}
+.lyb:hover,.lyx:hover{background:rgba(255,255,255,.5)}.lyb.on:hover{background:#fff}
+.card.lyric .bd{flex:1;min-height:0;padding:0;overflow:hidden}
+.card.lyric textarea,.lyt{display:flex;align-items:center;width:100%;height:100%;border:0;outline:0;resize:none;padding:18px 22px;font-size:21px;line-height:1.6;text-align:center;background:transparent;color:#202124;white-space:pre-wrap;overflow:auto;border-radius:0}
+.card.lyric textarea:focus{border:0;padding:18px 22px}
 .lyt>div{width:100%}
+/* hover + press feedback on anything clickable */
+.bd,.ft,.tr,.pl.ly,.hd,.marker{transition:background-color .12s,filter .12s}
+@media (hover:hover){
+  .card.scene:not(.editing) .bd:hover,.card.song:not(.editing) .bd:hover,.card.chars:not(.editing) .bd:hover,.ft:hover{background-color:#f1f5fb}
+  .hd:hover,.marker:hover,.pl.ly:hover,select.pl.gry:hover{filter:brightness(1.08)}
+}
+.card.scene:not(.editing) .bd:active,.card.song:not(.editing) .bd:active,.card.chars:not(.editing) .bd:active,.ft:active{background-color:#e3ebf7}
+.hd:active,.marker:active,.pl.ly:active,.ex:active,.plus:active{filter:brightness(.92)}
+.tr:active{background:#dfe3e8}
