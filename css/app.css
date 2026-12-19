@@ -47,6 +47,7 @@ input.tt{background:rgba(255,255,255,.22);border-radius:6px;padding:2px 8px;marg
 /* footer: expand bar + tiny black length box */
 .ft{position:relative;display:flex;min-height:28px;border-top:1px solid #e8eaed}
 .ex{display:flex;justify-content:center;width:100%;border:0;background:transparent;color:#5f6368;padding:4px;cursor:pointer}
+.ex:hover{background:#f1f3f4}
 .len{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:44px;height:18px;margin:0;padding:0;border:0;border-radius:3px;background:#000;color:#fff;opacity:.5;font:500 12px/18px var(--ff,Roboto,sans-serif);text-align:center;outline:0;z-index:1;transition:opacity .15s}
 .len:hover{opacity:.8}
 input.len:focus{opacity:1;box-shadow:0 0 0 2px var(--c)}
@@ -67,7 +68,7 @@ input.sh:focus{border-bottom:2px solid var(--c)}
 .gb{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #dadce0;cursor:pointer;padding:0}
 .gb.m{background:#4a90e2}.gb.f{background:#ec6fa0}.gb.on{box-shadow:0 0 0 2px #202124}
 .plus{display:block;width:100%;margin-top:10px;border:1.5px dashed #bdc1c6;border-radius:8px;background:transparent;color:#5f6368;font:400 22px/1 var(--ff,Roboto,sans-serif);padding:5px;cursor:pointer}
-.plus{background:#f6f7f9}.plus:hover{background:#fafbfc}
+.plus:hover{background:#f1f3f4}
 .rm{position:absolute;top:2px;right:2px;border:0;background:none;color:inherit;opacity:.65;font-size:18px;line-height:1;cursor:pointer;padding:2px 5px}
 .rm:hover{opacity:1}
 /* character chart */
@@ -86,7 +87,7 @@ input.sh:focus{border-bottom:2px solid var(--c)}
 /* table of contents */
 .toc{display:flex;flex-direction:column;gap:7px}
 .tr{display:flex;align-items:center;gap:8px;font:500 16px/1.35 var(--ff,Roboto,sans-serif);padding:3px 0 3px 10px;border-left:4px solid #ccc;cursor:pointer}
-.tr{background:#f6f7f9}.tr:hover{background:#fafbfc}
+.tr:hover{background:#f1f3f4}
 .tr .ts{flex:none;margin-left:auto;padding-left:8px;font:400 12px var(--ff,Roboto,sans-serif);letter-spacing:-.2px;color:#80868b;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tr .ico svg{display:block;width:14px;height:14px}
 .tr .tn{min-width:0;flex:0 1 auto}
@@ -244,8 +245,8 @@ select.pl.gry option{color:#202124;background:#fff}
 @media (hover:hover){
   .hd:hover,.marker:hover,.pl.ly:hover,.pl.dd:hover{filter:brightness(1.08)}
 }
-.hd:active,.marker:active,.pl.ly:active,.ex:active{filter:brightness(1.16)}
-.tr:active,.plus:active{background:#fff}
+.hd:active,.marker:active,.pl.ly:active,.ex:active,.plus:active{filter:brightness(.92)}
+.tr:active{background:#dfe3e8}
 
 /* live-styled text editing (no markup shown) */
 .rte{outline:0;min-width:1ch;cursor:text}
@@ -266,9 +267,14 @@ select.pl.gry option{color:#202124;background:#fff}
 .pl.dd select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
 /* one shared glow + pointer for the body and the arrow bar of a scene / song / chart */
 .card:is(.scene,.song,.chars):not(.editing) :is(.bd,.ft),.pl.ly,.tr,.plus,.ex{cursor:pointer}
-/* things that can be clicked sit a hair below white and brighten as you hover, then press */
-.card:is(.scene,.song,.chars):not(.editing):not(.nomore) :is(.bd,.ft){background-color:#f5f6f8}
-@media (hover:hover){.card:is(.scene,.song,.chars):not(.editing):not(.nomore):has(:is(.bd,.ft):hover) :is(.bd,.ft){background-color:#fafbfc}}
-.card:is(.scene,.song,.chars):not(.editing):not(.nomore):has(:is(.bd,.ft):active) :is(.bd,.ft){background-color:#fff}
+/* one shared glow for the body and the arrow bar */
+@media (hover:hover){.card:is(.scene,.song,.chars):not(.editing):not(.nomore):has(:is(.bd,.ft):hover) :is(.bd,.ft){background-color:#f1f5fb}}
+.card:is(.scene,.song,.chars):not(.editing):not(.nomore):has(:is(.bd,.ft):active) :is(.bd,.ft){background-color:#e3ebf7}
 .card.nomore :is(.bd,.ft){cursor:default!important}
 .bd,.ft{transition:background-color .12s}
+
+/* bullet / numbered lists inside paragraph boxes */
+.li{display:flex;gap:6px}
+.li .bu{flex:none;min-width:1.3em;text-align:right}
+.li .lt{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+.ln{white-space:pre-wrap;min-height:1em}
