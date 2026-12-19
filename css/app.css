@@ -278,3 +278,27 @@ select.pl.gry option{color:#202124;background:#fff}
 .li .bu{flex:none;min-width:1.3em;text-align:right}
 .li .lt{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
 .ln{white-space:pre-wrap;min-height:1em}
+
+/* relationship grid: a square box with every character on a circle */
+.card.rel{display:flex;flex-direction:column}
+.card.rel .bd{flex:1;min-height:0;padding:0;container-type:size;display:grid;place-items:center;overflow:hidden;background:#fff}
+.rgs{position:relative;width:min(100cqw,100cqh);height:min(100cqw,100cqh);container-type:size}
+.rl{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rl line{vector-effect:non-scaling-stroke;fill:none}
+.rl .rv{stroke:var(--c);stroke-width:2;opacity:.7;pointer-events:none}
+.rl .rv.on{stroke-width:4.5;opacity:1}
+.rl .rh{stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.rgs.dim .rv:not(.on){opacity:.22}
+.rn{position:absolute;z-index:2;transform:translate(-50%,-50%);padding:.28em .75em;border-radius:999px;color:#fff;font:500 clamp(9px,3.7cqw,17px)/1.15 var(--ff,Roboto,sans-serif);white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);user-select:none;cursor:default}
+.rn.on{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--c),0 0 14px 6px var(--c)}
+.rn.hot{box-shadow:0 0 0 3px #fff,0 0 0 6px #0b8cff}
+.rgs.dim .rn:not(.on){opacity:.6}
+.rlb{position:absolute;z-index:3;transform:translate(-50%,-50%);background:#fff;border:1px solid #cfd3d8;border-radius:8px;padding:1px 7px;font:400 clamp(9px,3.3cqw,14px)/1.3 var(--ff,Roboto,sans-serif);max-width:34%;min-width:2.6em;text-align:center;color:#202124;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.rlb.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c)}
+.rlb .rte{min-width:2.6em;white-space:nowrap;overflow:hidden}
+.rpop{position:absolute;z-index:4;width:58%;background:#fff;border:2px solid var(--c);border-radius:10px;box-shadow:0 5px 16px rgba(0,0,0,.3);padding:8px 10px;font-size:clamp(11px,3.5cqw,15px);color:#202124;line-height:1.4}
+.rpop .rte.ml{min-height:3.2em;font-size:inherit;border-bottom:0;padding:2px 0}
+.rpop .rte.ml:focus{border-bottom:0;padding:2px 0}
+.rpx{display:block;margin:6px 0 0 auto;border:0;background:none;color:#80868b;font:inherit;font-size:.85em;text-decoration:underline;cursor:pointer;padding:0}
+.rdraw{position:absolute;inset:0;width:100%;height:100%;z-index:9998;pointer-events:none;overflow:visible}
+.rdraw line{stroke:#0b8cff;stroke-width:3;stroke-linecap:round}
