@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=20';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText } from './cards.js?v=20';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=21';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames } from './cards.js?v=21';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=20';
-import { exportStory, readImport, pickFile } from './io.js?v=20';
+import { initComments } from './comments.js?v=21';
+import { exportStory, readImport, pickFile } from './io.js?v=21';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -26,7 +26,9 @@ function commit(k) {
   lastKey = k; lastT = n; lastJ = j; redoH = [];
 }
 function st() { stat.className = lastErr ? 'e' : (tm || pt || saving) ? 's' : ''; stat.title = lastErr || (stat.className ? 'Saving' : 'Saved'); }
-function save(k) { if (RO) return; tocSync(); pk = k; clearTimeout(tm); tm = setTimeout(flush, 350); st(); }
+let relSig = '';
+function relSync() { if (!S) return; const sig = S.cards.filter(c => c.type === 'rel').map(c => ringNames(S, c).map(h => h.n + h.g).join('|')).join('||'); if (sig !== relSig) { const first = relSig === ''; relSig = sig; if (!first) S.cards.forEach(c => { if (c.type === 'rel' && els[c.id]) build(els[c.id], c); }); } }
+function save(k) { if (RO) return; tocSync(); relSync(); pk = k; clearTimeout(tm); tm = setTimeout(flush, 350); st(); }
 function flush() { if (!tm) return; clearTimeout(tm); tm = 0; commit(pk); clearTimeout(pt); pt = setTimeout(push, 900); st(); }
 async function push() {
   pt = 0; if (RO || !cur) return;
@@ -83,7 +85,7 @@ const wpt = m => { const R = vp.getBoundingClientRect(); return [(m.clientX - R.
 
 /* ---------- cards ---------- */
 let wasOpen = {}; // card open/closed state from before it was put into editing
-function render() { sel = new Set([...sel].filter(id => D(id))); wasOpen = {}; world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
+function render() { relSig = ''; sel = new Set([...sel].filter(id => D(id))); wasOpen = {}; world.innerHTML = '<svg id="lk"></svg>'; els = {}; S.cards.forEach(addEl); view(); links(); syncAdd(); }
 function addEl(c) {
   const el = mk('div', cls(c)); el.dataset.id = c.id;
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
@@ -93,7 +95,7 @@ function addEl(c) {
   return el;
 }
 function morph(c, fn) {
-  const el = els[c.id]; if (c.type === 'marker' || c.type === 'context' || c.type === 'lyric') { fn(); return links(); }
+  const el = els[c.id]; if (c.type === 'marker' || c.type === 'context' || c.type === 'lyric' || c.type === 'rel') { fn(); return links(); }
   const w0 = el.offsetWidth, h0 = el.offsetHeight; el.style.transition = 'none'; el.style.width = el.style.height = ''; fn();
   const w1 = el.offsetWidth, h1 = el.offsetHeight;
   if (w0 === w1 && h0 === h1) { el.style.transition = ''; return links(); }
@@ -127,7 +129,7 @@ function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' 
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
   if (c.type === 'marker') return buildMark(el, c, E);
-  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]) };
+  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), relChange: rc => save('r' + rc.id), after: (e2, c2) => { if (c2.type === 'rel' && !RO) e2.appendChild(resizer(e2, c2)); } };
   if (E && c.type !== 'lyric') {
     o.title = rte('tt', 'Title', c.title, false, v => { c.title = v; save('t' + c.id); });
     if (c.type === 'sketch') o.pic = drawer(c);
@@ -136,7 +138,7 @@ function build(el, c) {
     else if (c.type === 'chars') o.body = charsEd(c);
   }
   ro(el, c, S, o);
-  if ((c.type === 'context' || c.type === 'lyric') && !RO) el.appendChild(resizer(el, c));
+  if ((c.type === 'context' || c.type === 'lyric' || c.type === 'rel') && !RO) el.appendChild(resizer(el, c));
   drag(el, c);
 }
 function buildMark(el, c, E) {
@@ -206,7 +208,7 @@ function resizer(el, c) {
   const r = mk('div', 'rz');
   r.onpointerdown = e => {
     e.stopPropagation(); e.preventDefault(); r.setPointerCapture(e.pointerId); const w0 = c.w, h0 = c.h;
-    r.onpointermove = m => { c.w = Math.max(160, Math.round(w0 + (m.clientX - e.clientX) / S.z)); c.h = Math.max(70, Math.round(h0 + (m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; };
+    r.onpointermove = m => { if (c.type === 'rel') { c.w = c.h = Math.max(220, Math.round(w0 + Math.max(m.clientX - e.clientX, m.clientY - e.clientY) / S.z)); el.style.width = el.style.height = c.w + 'px'; return; } c.w = Math.max(160, Math.round(w0 + (m.clientX - e.clientX) / S.z)); c.h = Math.max(70, Math.round(h0 + (m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; };
     r.onpointerup = r.onpointercancel = () => { r.onpointermove = r.onpointerup = r.onpointercancel = null; save(); };
   };
   return r;
@@ -329,7 +331,7 @@ function flood(g, x, y, col) {
 }
 
 /* ---------- actions + menus ---------- */
-const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: 'Context', chars: 'Characters', toc: 'Table of Contents', lyric: '' };
+const NAMES = { scene: 'Scene ', song: 'Song ', sketch: 'Sketch ', marker: '', context: 'Context', chars: 'Characters', toc: 'Table of Contents', lyric: '', rel: 'Relationships' };
 function syncAdd() { ['chars', 'toc'].forEach(t => { const has = !!S && S.cards.some(c => c.type === t); document.querySelectorAll(`[data-add="${t}"]`).forEach(b => { b.hidden = has; }); }); }
 function addCard(type, x, y, props, quiet) {
   if ((type === 'chars' || type === 'toc') && S.cards.some(c => c.type === type)) return; // only one of each
@@ -386,7 +388,7 @@ function ctx(x, y, t) {
   }
   const has = t => S.cards.some(c => c.type === t), at = ty => () => addCard(ty, wx, wy);
   menu(x, y, [{ l: 'Add scene', f: at('scene') }, { l: 'Add song', f: at('song') }, { l: 'Add sketch', f: at('sketch') }, { l: 'Add marker', f: at('marker') }, { l: 'Add context', f: at('context') },
-    ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), { l: 'Copy all text', f: () => copyText(allText(S, S.cards)) }, '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
+    { l: 'Add relationship grid', f: at('rel') }, ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), { l: 'Copy all text', f: () => copyText(allText(S, S.cards)) }, '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
 }
 
 /* ---------- input wiring ---------- */
@@ -422,6 +424,22 @@ function panFrom(e) {
   };
   vp.onpointerup = vp.onpointercancel = () => { vp.classList.remove('pan'); vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (moved) { S.px = Math.round(S.px); S.py = Math.round(S.py); view(); save(); } else if (e.button === 0 && !(e.shiftKey || e.ctrlKey || e.metaKey)) setSel(new Set()); };
 }
+function relDraw(e, rn) { // right-drag from one name to another draws a relationship between them
+  const card = rn.closest('.card.rel'), c = D(card.dataset.id), R = vp.getBoundingClientRect(), b = rn.getBoundingClientRect(), x0 = b.left + b.width / 2, y0 = b.top + b.height / 2; let svg = null, ln = null, hot = null;
+  const tgt = m => { const u = document.elementFromPoint(m.clientX, m.clientY), t = u && u.closest('.rn'); return t && card.contains(t) && t !== rn ? t : null; };
+  vp.onpointermove = m => {
+    if (!svg) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return; rmoved = true; pend = null; hide(); setSel(new Set()); svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'rdraw'); ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); svg.appendChild(ln); vp.appendChild(svg); vp.setPointerCapture(e.pointerId); }
+    ln.setAttribute('x1', x0 - R.left); ln.setAttribute('y1', y0 - R.top); ln.setAttribute('x2', m.clientX - R.left); ln.setAttribute('y2', m.clientY - R.top);
+    const t = tgt(m); if (t !== hot) { if (hot) hot.classList.remove('hot'); hot = t; if (hot) hot.classList.add('hot'); }
+  };
+  vp.onpointerup = vp.onpointercancel = m => {
+    vp.onpointermove = vp.onpointerup = vp.onpointercancel = null; if (hot) hot.classList.remove('hot'); if (svg) svg.remove();
+    const t = svg && m.type === 'pointerup' && tgt(m); if (!t) return;
+    const a = rn.dataset.n, b2 = t.dataset.n, same = (p, q) => p.toLowerCase() === q.toLowerCase();
+    if (c.rels.some(r => (same(r.a, a) && same(r.b, b2)) || (same(r.a, b2) && same(r.b, a)))) return;
+    c.rels.push({ a, b: b2, t: '', n: '' }); card._rs = null; save(); build(card, c); const l = card.querySelectorAll('.rlb .rte'); if (l.length) l[l.length - 1].focus(); // a fresh text box in the middle of the line
+  };
+}
 function marquee(e) { // right-drag (anywhere) draws the blue square; a right click that doesn't move still opens the menu
   const R = vp.getBoundingClientRect(), add = e.shiftKey || e.ctrlKey || e.metaKey, base = add ? new Set(sel) : new Set(); let q = null;
   vp.onpointermove = m => {
@@ -434,7 +452,7 @@ function marquee(e) { // right-drag (anywhere) draws the blue square; a right cl
 }
 vp.onpointerdown = e => {
   if (!S) return; const touch = e.pointerType === 'touch';
-  if (!touch && e.button === 2 && !RO) return marquee(e);
+  if (!touch && e.button === 2 && !RO) { const rn = e.target.closest && e.target.closest('.rn'); if (rn && rn.closest('.card.rel')) return relDraw(e, rn); return marquee(e); }
   if (!touch && (e.button === 1 || e.button === 2)) return panFrom(e);
   if (e.button !== 0 || e.target !== vp || document.body.classList.contains('cmode')) return;
   panFrom(e);

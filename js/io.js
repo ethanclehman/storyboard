@@ -1,6 +1,6 @@
-import { T, DEF, FONTS } from './consts.js?v=20';
+import { T, DEF, FONTS } from './consts.js?v=21';
 
-const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc', 'lyric'];
+const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc', 'lyric', 'rel'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const lim = (v, d, lo, hi) => Math.max(lo, Math.min(hi, Math.round(num(v, d)))), arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], gen = g => g === 'f' ? 'f' : 'm';
@@ -41,6 +41,7 @@ function clean(d) {
     };
     if (type === 'marker') { o.kind = c.kind === 'title' || c.kind === 'act' ? c.kind : 'marker'; if (c.sz != null) o.sz = lim(c.sz, 18, 10, 48); o.drop = lim(c.drop, 400, 40, 1600); }
     if (type === 'context') { o.w = lim(c.w, 300, 120, 3000); o.h = lim(c.h, 140, 50, 3000); }
+    if (type === 'rel') { o.w = o.h = lim(Math.max(num(c.w, 0), num(c.h, 0)), 420, 200, 3000); o.rels = arr(c.rels, 300).map(r => ({ a: str(r && r.a, 60), b: str(r && r.b, 60), t: str(r && r.t, 200), n: str(r && r.n, 5000) })).filter(r => r.a && r.b && r.a.toLowerCase() !== r.b.toLowerCase()); }
     if (type === 'lyric') { o.of = str(c.of, 20); o.w = lim(c.w, 380, 160, 3000); o.h = lim(c.h, 280, 100, 3000); }
     if ((type === 'scene' || type === 'song') && typeof c.len === 'string' && /^\d{1,2}:[0-5]\d$/.test(c.len)) o.len = c.len;
     if ((type === 'scene' || type === 'song') && c.ly && typeof c.ly === 'object') o.ly = { t: str(c.ly.t, 20000), f: FONTS[c.ly.f] ? c.ly.f : '', b: !!c.ly.b, i: !!c.ly.i, u: !!c.ly.u, ...(c.ly.pos && typeof c.ly.pos === 'object' ? { pos: { x: Math.round(num(c.ly.pos.x, 0)), y: Math.round(num(c.ly.pos.y, 0)), w: lim(c.ly.pos.w, 380, 160, 3000), h: lim(c.ly.pos.h, 280, 100, 3000) } } : {}) };

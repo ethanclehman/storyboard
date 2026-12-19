@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=20';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=21';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -22,6 +22,7 @@ export function norm(S) {
     if (c.type === 'chars') c.list = arr(c.list);
     if (c.type === 'context') { c.w = c.w || 300; c.h = c.h || 170; if (!c.title) c.title = 'Context'; }
     if (c.type === 'lyric') { c.w = c.w || 380; c.h = c.h || 280; }
+    if (c.type === 'rel') { c.w = c.h = Math.max(c.w || 0, c.h || 0) || 420; c.rels = arr(c.rels); if (!c.title) c.title = 'Relationships'; }
   });
   return S;
 }
@@ -34,7 +35,7 @@ export function paintEl(el, c) {
     el.style.setProperty('--m', msz(c) + 'px'); el.style.setProperty('--d', (c.drop || 160) + 'px');
     ['marker', 'title', 'act'].forEach(n => el.classList.toggle('k-' + n, c.kind === n));
   }
-  if (c.type === 'context' || c.type === 'lyric') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
+  if (c.type === 'context' || c.type === 'lyric' || c.type === 'rel') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
 }
 
 /* **bold**, *italic*, __underline__ (typed with Ctrl/Cmd + B / I / U) */
@@ -157,7 +158,7 @@ export const pill = (t, bg) => { const p = mk('span', 'pl', t || '\u00a0'); p.st
 
 // Scenes, songs and act markers in reading order: columns left to right, cards stacked in a column top to bottom.
 const secs = x => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(x || ''); return m ? +m[1] * 60 + +m[2] : 180; };
-const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + ((c.type === 'context' || c.type === 'lyric') ? (c.w || 300) : 380) / 2;
+const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + ((c.type === 'context' || c.type === 'lyric' || c.type === 'rel') ? (c.w || 300) : 380) / 2;
 const hms = (n, h) => { const p = v => String(v).padStart(2, '0'), H = Math.floor(n / 3600), M = Math.floor(n % 3600 / 60); return h ? `${H}:${p(M)}:${p(n % 60)}` : `${M}:${p(n % 60)}`; };
 /* does expanding a scene/song/chart reveal anything beyond the collapsed view? (if not, no arrow) */
 export const hasMore = c => c.type === 'chars' ? arr(c.list).some(h => h.t)
@@ -183,6 +184,7 @@ export function textOf(c, S) {
     o.push(plain(c.title)); arr(c.list).forEach(h => { o.push('• ' + plain(h.n) + ' (' + (h.g === 'f' ? 'female' : 'male') + ')' + (h.h ? ' – ' + plain(h.h) : '')); if (h.t) o.push(ind(h.t)); });
   } else if (c.type === 'toc') { return timeline(S).rows.filter(r => !r.act).map(r => plain(r.c.title)).join('\n'); // just the titles
   } else if (c.type === 'context') { o.push(plain(c.title)); if (c.text) o.push(plain(c.text)); }
+  else if (c.type === 'rel') { o.push(plain(c.title)); arr(c.rels).forEach(r => { o.push('• ' + r.a + ' – ' + r.b + (r.t ? ': ' + plain(r.t) : '')); if (r.n) o.push(ind(r.n)); }); }
   else if (c.type === 'lyric') { const w = S.cards.find(x => x.id === c.of); if (w) { o.push(plain(w.title) + ' – Lyric'); if (w.ly && w.ly.t) o.push(plain(w.ly.t)); } }
   else if (c.type === 'marker') o.push(plain(c.text)); else o.push(plain(c.title));
   return o.join('\n');
@@ -285,11 +287,68 @@ function lyricCard(el, c, S, o) { // the lyric, popped out onto the board as a c
   bd.appendChild(tx); el.append(hd, bd); paint();
 }
 
+/* ---- relationship grid: every character on a circle; lines between them carry a label and a note ---- */
+export function ringNames(S, c) {
+  const seen = new Map(), add = (n, g) => { n = String(n || '').trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), { n, g: g === 'f' ? 'f' : 'm' }); };
+  S.cards.forEach(x => { if (x.type === 'chars') arr(x.list).forEach(h => add(h.n, h.g)); });
+  S.cards.forEach(x => { if (x.type === 'scene' || x.type === 'song') arr(x.chars).forEach(h => add(h.n, h.g)); });
+  arr(c.rels).forEach(r => { add(r.a); add(r.b); });
+  return [...seen.values()];
+}
+const NS = 'http://www.w3.org/2000/svg', svgEl = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
+document.addEventListener('pointerdown', e => { document.querySelectorAll('.card.rel').forEach(el => { if (el._rs != null && !el.contains(e.target) && el._rel) { el._rs = null; el._rel.redo(); } }); }, true); // clicking anywhere off closes the note
+function relWire(el) { // taps on a line select it (the line, both characters, and a note box); a tap elsewhere in the grid lets go
+  if (el._relw) return; el._relw = 1; let d0 = null;
+  el.addEventListener('pointerdown', e => { d0 = [e.clientX, e.clientY]; });
+  el.addEventListener('pointerup', e => {
+    const st = el._rel; if (!st || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 6 || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0)) return;
+    const u = document.elementFromPoint(e.clientX, e.clientY), h = u && u.closest('[data-rl]');
+    if (h) { const i = +h.dataset.rl; el._rs = el._rs === i ? null : i; st.redo(); }
+    else if (el._rs != null && !(u && u.closest('.rpop,.rlb'))) { el._rs = null; st.redo(); }
+  });
+}
+function relCard(el, c, S, o) {
+  el.classList.remove('open'); relWire(el);
+  const redo = () => { ro(el, c, S, o); if (o.after) o.after(el, c); }; el._rel = { redo };
+  const names = ringNames(S, c), n = names.length, edit = !!o.edit, say = () => o.relChange && o.relChange(c);
+  const hd = mk('div', 'hd'), bd = mk('div', 'bd'), sq = mk('div', 'rgs'), svg = svgEl('svg', { class: 'rl', viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+  hd.appendChild(o.title || (c.title ? rt('tt', c.title) : mk('div', 'tt', '\u00a0')));
+  const pos = i => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]; }, at = nm => names.findIndex(x => x.n.toLowerCase() === String(nm).toLowerCase());
+  let sel = el._rs == null ? -1 : el._rs; const R = arr(c.rels); if (sel >= R.length || at((R[sel] || {}).a) < 0) sel = el._rs = -1; // (the selected one may have been deleted)
+  const lit = new Set(), mids = [];
+  R.forEach((r, i) => {
+    const a = at(r.a), b = at(r.b); if (a < 0 || b < 0 || a === b) return;
+    const [x1, y1] = pos(a), [x2, y2] = pos(b); if (i === sel) { lit.add(a); lit.add(b); }
+    svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), x1, y1, x2, y2 }));
+    svg.appendChild(svgEl('line', { class: 'rh', 'data-rl': i, x1, y1, x2, y2 })); mids.push([i, (x1 + x2) / 2, (y1 + y2) / 2]);
+  });
+  sq.appendChild(svg); if (sel >= 0) sq.classList.add('dim');
+  names.forEach((h, i) => { const [x, y] = pos(i), p = mk('div', 'rn' + (lit.has(i) ? ' on' : ''), h.n); p.dataset.n = h.n; p.style.cssText = `left:${x}%;top:${y}%;background:${GC[h.g]}`; sq.appendChild(p); });
+  mids.forEach(([i, x, y]) => { // the little text box in the middle of each line
+    const r = R[i]; if (!edit && !r.t) return;
+    const l = mk('div', 'rlb' + (i === sel ? ' on' : '')); l.style.cssText = `left:${x}%;top:${y}%`;
+    if (edit) l.appendChild(rte('rlt', '…', r.t, false, v => { r.t = v; say(); })); else rich(l, r.t); sq.appendChild(l);
+  });
+  if (sel >= 0) { // the note box: open while its line is selected
+    const m = mids.find(q => q[0] === sel), r = R[sel];
+    if (m) {
+      const p = mk('div', 'rpop'), below = m[2] < 55; p.style.cssText = `left:${Math.min(72, Math.max(28, m[1]))}%;top:${below ? m[2] + 7 : m[2] - 7}%;transform:translate(-50%,${below ? '0' : '-100%'})`;
+      if (edit) {
+        p.appendChild(rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
+        const x = mk('button', 'rpx', 'Remove'); x.type = 'button'; x.onclick = () => { c.rels.splice(sel, 1); el._rs = null; say(); redo(); }; p.appendChild(x);
+      } else block(p, r.n || '');
+      sq.appendChild(p);
+    }
+  }
+  bd.appendChild(sq); el.append(hd, bd);
+}
+
 /* o: { ex(c), len(c, input), title, body, pic, mid, dot } — the editor passes inputs in place of the read-only bits */
 export function ro(el, c, S, o = {}) {
   if (c.type === 'marker') return marker(el, c, o);
   el.innerHTML = '';
   if (c.type === 'lyric') return lyricCard(el, c, S, o);
+  if (c.type === 'rel') return relCard(el, c, S, o);
   const t = c.type, open = !!c.open, sk = t === 'sketch', more = hasMore(c) || !!o.body;
   el.classList.toggle('open', open && !sk); el.classList.toggle('nomore', !more);
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), img = cl => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cl); i.src = c.img; i.alt = ''; return i; };
