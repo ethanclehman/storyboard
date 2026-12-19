@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=19';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText } from './cards.js?v=19';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=20';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText } from './cards.js?v=20';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=19';
-import { exportStory, readImport, pickFile } from './io.js?v=19';
+import { initComments } from './comments.js?v=20';
+import { exportStory, readImport, pickFile } from './io.js?v=20';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,

@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=19';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=20';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -50,6 +50,22 @@ export function rich(el, text) {
   return el;
 }
 const rt = (c, t) => rich(mk('div', c), t);
+/* paragraphs: lines starting "• " (or "1. ") become bullet / numbered lists, indented two spaces per level */
+const LI = /^( *)(•|\d+\.) (.*)$/;
+export function block(el, text) {
+  const lines = String(text == null ? '' : text).split('\n');
+  if (!lines.some(l => LI.test(l))) return rich(el, text); // an ordinary paragraph is left alone
+  const cnt = [];
+  lines.forEach(l => {
+    const m = LI.exec(l);
+    if (!m) { cnt.length = 0; const d = mk('div', 'ln'); rich(d, l); if (!l) d.appendChild(document.createElement('br')); el.appendChild(d); return; }
+    const lv = Math.floor(m[1].length / 2); cnt.length = lv + 1; let b = '•';
+    if (m[2] !== '•') { cnt[lv] = (cnt[lv] || 0) + 1; b = cnt[lv] + '.'; } else cnt[lv] = 0;
+    const d = mk('div', 'li'), t = mk('span', 'lt'); d.style.marginLeft = lv * 18 + 'px'; rich(t, m[3]); d.append(mk('span', 'bu', b), t); el.appendChild(d);
+  });
+  return el;
+}
+const bl = (c, t) => block(mk('div', c), t);
 /* Editable text with live bold / italic / underline (Ctrl/Cmd + B / I / U). It is stored as the same bold/italic/underline markup the viewer renders,
    but while editing you only ever see the styled text. */
 const ser = n => {
@@ -61,14 +77,66 @@ const ser = n => {
   });
   return o;
 };
+const flat = n => { let o = ''; n.childNodes.forEach(c => { o += c.nodeType === 3 ? c.nodeValue : c.nodeName === 'BR' ? '\n' : flat(c); }); return o; };
+const nl2br = n => [...n.childNodes].forEach(c => {
+  if (c.nodeType === 3 && c.nodeValue.includes('\n')) { const f = document.createDocumentFragment(); c.nodeValue.split('\n').forEach((p, i) => { if (i) f.appendChild(document.createElement('br')); if (p) f.appendChild(document.createTextNode(p)); }); c.replaceWith(f); } else if (c.nodeType === 1) nl2br(c);
+});
+const LM = /^( *)(• |(\d+)\. )/;
+function caretLine(e) { // text before / after the caret on its line
+  const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null; const r = s.getRangeAt(0); if (!e.contains(r.startContainer)) return null;
+  const a = document.createRange(), b = document.createRange(); a.setStart(e, 0); a.setEnd(r.startContainer, r.startOffset); b.setStart(r.startContainer, r.startOffset); b.setEnd(e, e.childNodes.length);
+  const t = x => flat(x.cloneContents()).replace(/\u00a0/g, ' ');
+  return { pre: t(a).split('\n').pop(), post: t(b).split('\n')[0], r };
+}
+function shift(e, out) { // Tab / Shift+Tab on a list line: two spaces per level (lines are split by "\n" text or <br>)
+  const s = getSelection(), r = s.getRangeAt(0), node = r.startContainer, off = r.startOffset; let lp = { node: e, off: 0 }, n;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_ALL), stop = node.nodeType === 1 ? node.childNodes[off] : null;
+  while ((n = w.nextNode())) {
+    if (n === stop) break;
+    if (node.nodeType === 1 && node !== e && (node.compareDocumentPosition(n) & 4) && !node.contains(n)) break;
+    if (n.nodeName === 'BR') lp = { node: n.parentNode, off: [...n.parentNode.childNodes].indexOf(n) + 1 };
+    else if (n.nodeType === 3) { const lim = n === node ? off : n.nodeValue.length, i = n.nodeValue.lastIndexOf('\n', lim - 1); if (i >= 0) lp = { node: n, off: i + 1 }; }
+    if (n === node && node.nodeType === 3) break;
+  }
+  let d = 0, t = lp.node;
+  if (t.nodeType === 3) { // line starts inside a text node
+    const v = t.nodeValue, k = out ? /^ {1,2}/.exec(v.slice(lp.off)) : null;
+    if (out) { if (k) { t.nodeValue = v.slice(0, lp.off) + v.slice(lp.off + k[0].length); d = -k[0].length; } } else { t.nodeValue = v.slice(0, lp.off) + '  ' + v.slice(lp.off); d = 2; }
+  } else { // line starts between elements
+    const f = t.childNodes[lp.off];
+    if (out) { const k = f && f.nodeType === 3 && /^ {1,2}/.exec(f.nodeValue); if (k) { t = f; t.nodeValue = f.nodeValue.slice(k[0].length); d = -k[0].length; lp.off = 0; } }
+    else { const g = document.createRange(); g.setStart(t, lp.off); const tn = document.createTextNode('  '); g.insertNode(tn); t = tn; lp.off = 0; d = 2; }
+  }
+  if (d && node === t && off >= lp.off) { const nr = document.createRange(); nr.setStart(node, Math.max(lp.off, off + d)); nr.collapse(true); s.removeAllRanges(); s.addRange(nr); }
+  e.dispatchEvent(new Event('input', { bubbles: true }));
+}
 export function rte(k, ph, val, multi, on) {
   const e = mk('div', 'rte ' + k + (multi ? ' ml' : '')); e.contentEditable = 'true'; e.spellcheck = true; e.setAttribute('role', 'textbox'); if (ph) { e.dataset.ph = ph; e.setAttribute('aria-label', ph); }
-  rich(e, val || '');
-  const get = () => { let t = ser(e); if (e.lastChild && e.lastChild.nodeName === 'BR') t = t.replace(/\n$/, ''); return multi ? t : t.replace(/\n/g, ' '); };
-  e.addEventListener('input', () => on(get()));
+  rich(e, val || ''); if (multi) nl2br(e);
+  const get = () => { let t = ser(e).replace(/\u00a0/g, ' '); if (e.lastChild && e.lastChild.nodeName === 'BR') t = t.replace(/\n$/, ''); return multi ? t : t.replace(/\n/g, ' '); };
+  e.addEventListener('input', ev => {
+    if (multi && ev.inputType === 'insertText' && ev.data === ' ') { // "* " at the start of a line turns into a bullet
+      const L = caretLine(e), n = L && L.r.startContainer, o = L && L.r.startOffset;
+      if (L && /^ *\* $/.test(L.pre) && n.nodeType === 3 && o >= 2 && n.nodeValue.slice(o - 2, o) === '* ') {
+        n.nodeValue = n.nodeValue.slice(0, o - 2) + '• ' + n.nodeValue.slice(o); const nr = document.createRange(), s = getSelection(); nr.setStart(n, o); nr.collapse(true); s.removeAllRanges(); s.addRange(nr);
+      }
+    }
+    on(get());
+  });
   e.addEventListener('keydown', ev => {
-    const k = ev.key.toLowerCase();
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && k.length === 1 && 'biu'.includes(k)) { ev.preventDefault(); document.execCommand(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'); return; }
+    const key = ev.key.toLowerCase();
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && key.length === 1 && 'biu'.includes(key)) { ev.preventDefault(); document.execCommand(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline'); return; }
+    if (multi) {
+      const L = caretLine(e), m = L && LM.exec(L.pre), del = n => { for (let i = 0; i < n; i++) document.execCommand('delete'); };
+      if (m && ev.key === 'Enter' && L.pre.length >= m[0].length) { // keep the list going; an empty item ends it
+        ev.preventDefault();
+        if (!L.pre.slice(m[0].length).trim() && !L.post.trim()) del(L.pre.length);
+        else { document.execCommand('insertLineBreak'); document.execCommand('insertText', false, m[1] + (m[3] ? (+m[3] + 1) + '. ' : '• ')); }
+        return;
+      }
+      if (m && ev.key === 'Backspace' && L.pre.length === m[0].length) { ev.preventDefault(); del(L.pre.length); return; }
+      if (m && ev.key === 'Tab') { ev.preventDefault(); shift(e, ev.shiftKey); return; }
+    }
     if (ev.key === 'Enter') { ev.preventDefault(); if (multi) document.execCommand('insertLineBreak'); else e.blur(); }
   });
   e.addEventListener('paste', ev => { ev.preventDefault(); let t = (ev.clipboardData || window.clipboardData).getData('text/plain'); if (!multi) t = t.replace(/\s*\n\s*/g, ' '); document.execCommand('insertText', false, t); });
@@ -113,10 +181,7 @@ export function textOf(c, S) {
     if (c.ly && c.ly.t) o.push('', 'Lyric:', plain(c.ly.t));
   } else if (c.type === 'chars') {
     o.push(plain(c.title)); arr(c.list).forEach(h => { o.push('• ' + plain(h.n) + ' (' + (h.g === 'f' ? 'female' : 'male') + ')' + (h.h ? ' – ' + plain(h.h) : '')); if (h.t) o.push(ind(h.t)); });
-  } else if (c.type === 'toc') {
-    const { rows, total } = timeline(S); o.push(plain(c.title));
-    rows.forEach(r => { if (r.act) o.push('', '— ' + plain(r.c.text || 'Act') + ' (' + f(r.dur) + ') —'); else o.push(plain(r.c.title) + '  ' + f(r.l) + ' / ' + f(r.e)); });
-    o.push('', 'Total running time: ' + f(total));
+  } else if (c.type === 'toc') { return timeline(S).rows.filter(r => !r.act).map(r => plain(r.c.title)).join('\n'); // just the titles
   } else if (c.type === 'context') { o.push(plain(c.title)); if (c.text) o.push(plain(c.text)); }
   else if (c.type === 'lyric') { const w = S.cards.find(x => x.id === c.of); if (w) { o.push(plain(w.title) + ' – Lyric'); if (w.ly && w.ly.t) o.push(plain(w.ly.t)); } }
   else if (c.type === 'marker') o.push(plain(c.text)); else o.push(plain(c.title));
@@ -144,7 +209,7 @@ export function tocList(S) {
     if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.append(mk('span', 0, c.text || 'Act'), mk('i'), mk('em', 0, f(dur))); w.appendChild(d); return; }
     const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c);
     { const i = mk('span', 'ico'); i.innerHTML = c.type === 'song' ? NOTE : DOT; r.appendChild(i); } // music note for songs, a dot for scenes
-    r.append(rich(mk('span', 'tn'), c.title || '\u00a0'), mk('span', 'ts', f(l) + ' / ' + f(e))); w.appendChild(r);
+    r.append(rich(mk('span', 'tn'), c.title || '\u00a0'), mk('span', 'ts', f(l))); w.appendChild(r);
   });
   if (rows.some(r => !r.act)) { const t = mk('div', 'tot'); t.append(mk('span', 0, 'Total running time'), mk('b', 0, f(total))); w.appendChild(t); }
   return w;
@@ -174,7 +239,7 @@ function segs(c) {
   arr(c.segs).forEach(s => {
     if (!s.h && !s.t) return;
     const g = mk('div', 'sg' + (s.h ? '' : ' nh')); g.appendChild(s.h ? rt('sh', s.h) : mk('div', 'sh', '\u00a0'));
-    if (s.t) g.appendChild(wrap(rt('sn', s.t)));
+    if (s.t) g.appendChild(wrap(bl('sn', s.t)));
     w.appendChild(g);
   });
   return w.childNodes.length ? w : null;
@@ -184,7 +249,7 @@ function chart(c) {
   arr(c.list).forEach(h => {
     const r = mk('div', 'cr'), t = mk('div', 'crt'); r.style.background = GC[h.g] || GC.m;
     t.appendChild(rich(mk('b'), h.n || '\u00a0')); if (h.h) t.appendChild(rich(mk('span'), h.h));
-    r.appendChild(t); if (h.t) r.appendChild(wrap(rt('crn', h.t)));
+    r.appendChild(t); if (h.t) r.appendChild(wrap(bl('crn', h.t)));
     w.appendChild(r);
   });
   return w;
@@ -237,7 +302,7 @@ export function ro(el, c, S, o = {}) {
       const b = bubbles(c), s = segs(c); if (b) bd.appendChild(wrap(b)); if (s) bd.appendChild(s);
       if (!arr(c.segs).some(g => g.h) && !(c.sketch && c.img)) bd.classList.add('hm'); // nothing to show while collapsed
     }
-    else if (t === 'context') bd.appendChild(rt('ctx', c.text || ''));
+    else if (t === 'context') bd.appendChild(bl('ctx', c.text || ''));
     else if (t === 'chars') bd.appendChild(chart(c));
     else if (t === 'toc') bd.appendChild(tocList(S));
     if (c.sketch && (t === 'scene' || t === 'song')) { const i = img('th'); if (i) bd.appendChild(i); bd.appendChild(o.pic || still(c)); }
