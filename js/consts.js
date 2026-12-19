@@ -25,6 +25,7 @@ export const FONTS = {
   medieval: ['Medieval', "MedievalSharp, 'Old English Text MT', fantasy"]
 };
 export const DOT = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#000"/></svg>';
+export const KNOT = '<svg viewBox="0 0 24 16" width="100%" height="100%" aria-hidden="true"><circle cx="8.5" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15.5" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 export const OPEN = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>';
 export const PAL = ['#673ab7', '#4285f4', '#009688', '#0f9d58', '#f4b400', '#f4801a', '#db4437', '#e91e63', '#607d8b', '#202124'];
 export const DEF = { scene: '#673ab7', song: '#4285f4', sketch: '#0f9d58', marker: '#db4437', context: '#9aa0a6', chars: '#455a64', toc: '#607d8b', lyric: '#9aa0a6', rel: '#00897b' };

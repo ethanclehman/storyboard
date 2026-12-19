@@ -1,5 +1,5 @@
 import { listComments, addComment, deleteComment, ownerName, nice } from './supa.js';
-import { mk } from './consts.js?v=21';
+import { mk } from './consts.js?v=22';
 
 const $ = s => document.querySelector(s), touch = matchMedia('(pointer:coarse)').matches;
 

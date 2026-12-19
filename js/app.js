@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=21';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames } from './cards.js?v=21';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=22';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames } from './cards.js?v=22';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=21';
-import { exportStory, readImport, pickFile } from './io.js?v=21';
+import { initComments } from './comments.js?v=22';
+import { exportStory, readImport, pickFile } from './io.js?v=22';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -91,7 +91,7 @@ function addEl(c) {
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
   if (sel.has(c.id)) el.classList.add('sel');
-  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz,[contenteditable]')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz,.rstrip,[contenteditable]')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
@@ -129,7 +129,7 @@ function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' 
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
   if (c.type === 'marker') return buildMark(el, c, E);
-  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), relChange: rc => save('r' + rc.id), after: (e2, c2) => { if (c2.type === 'rel' && !RO) e2.appendChild(resizer(e2, c2)); } };
+  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), relChange: rc => { save('r' + rc.id); const k = S.cards.find(x => x.type === 'chars'); if (k && els[k.id] && ed !== k.id) build(els[k.id], k); }, after: (e2, c2) => { const b = e2.querySelector('.bd'); if (c2.type === 'rel' && !RO && b) b.appendChild(resizer(e2, c2)); } };
   if (E && c.type !== 'lyric') {
     o.title = rte('tt', 'Title', c.title, false, v => { c.title = v; save('t' + c.id); });
     if (c.type === 'sketch') o.pic = drawer(c);
@@ -138,7 +138,8 @@ function build(el, c) {
     else if (c.type === 'chars') o.body = charsEd(c);
   }
   ro(el, c, S, o);
-  if ((c.type === 'context' || c.type === 'lyric' || c.type === 'rel') && !RO) el.appendChild(resizer(el, c));
+  if ((c.type === 'context' || c.type === 'lyric') && !RO) el.appendChild(resizer(el, c));
+  if (c.type === 'rel') o.after(el, c);
   drag(el, c);
 }
 function buildMark(el, c, E) {
@@ -208,7 +209,7 @@ function resizer(el, c) {
   const r = mk('div', 'rz');
   r.onpointerdown = e => {
     e.stopPropagation(); e.preventDefault(); r.setPointerCapture(e.pointerId); const w0 = c.w, h0 = c.h;
-    r.onpointermove = m => { if (c.type === 'rel') { c.w = c.h = Math.max(220, Math.round(w0 + Math.max(m.clientX - e.clientX, m.clientY - e.clientY) / S.z)); el.style.width = el.style.height = c.w + 'px'; return; } c.w = Math.max(160, Math.round(w0 + (m.clientX - e.clientX) / S.z)); c.h = Math.max(70, Math.round(h0 + (m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; };
+    r.onpointermove = m => { if (c.type === 'rel') { c.w = c.h = Math.max(240, Math.round(w0 + Math.max(m.clientX - e.clientX, m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; return; } c.w = Math.max(160, Math.round(w0 + (m.clientX - e.clientX) / S.z)); c.h = Math.max(70, Math.round(h0 + (m.clientY - e.clientY) / S.z)); el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; };
     r.onpointerup = r.onpointercancel = () => { r.onpointermove = r.onpointerup = r.onpointercancel = null; save(); };
   };
   return r;
@@ -250,7 +251,7 @@ function clickCard(c, t) { // a click (no drag): body of a scene/song/chart expa
 }
 function drag(el, c) { // left button only: right and middle always drag the board (see vp.onpointerdown)
   el.onpointerdown = e => {
-    if (RO || (e.pointerType !== 'touch' && e.button !== 0) || e.target.closest('input,textarea,select,canvas,button,.dot,.rz,[contenteditable]')) return;
+    if (RO || (e.pointerType !== 'touch' && e.button !== 0) || e.target.closest('input,textarea,select,canvas,button,.dot,.rz,.rstrip,[contenteditable]')) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) { const n = new Set(sel); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); setSel(n); return; }
     if (!sel.has(c.id)) setSel(new Set());
     const ids = sel.size > 1 ? [...sel] : c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id], hit = e.target;
@@ -378,6 +379,9 @@ function ctx(x, y, t) {
     }
     const it = [eb];
     if (FOLD.includes(c.type) && hasMore(c)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
+    if (c.type === 'rel' && hasMore(c)) it.push({ l: c.open ? 'Collapse connections' : 'Show connections', f: () => toggleOpen(c) });
+    if (c.type === 'rel') { const mi = missingNames(S, c); if (mi.length) { // characters taken out of this box can be put back
+      it.push({ l: 'Add characters (' + mi.length + ')', f: () => { c.hide = []; build(els[c.id], c); save(); } }); if (mi.length <= 6) mi.forEach(h => it.push({ l: 'Add ' + h.n, f: () => { c.hide = c.hide.filter(x => x.toLowerCase() !== h.n.toLowerCase()); build(els[c.id], c); save(); } })); } }
     it.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) });
     if (c.type === 'scene' || c.type === 'song') {
       it.push({ l: c.type === 'scene' ? 'Convert to song' : 'Convert to scene', f: () => convert(c) });

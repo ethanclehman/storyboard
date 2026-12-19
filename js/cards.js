@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=21';
+import { DEF, MS, UP, DN, NOTE, DOT, KNOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=22';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -22,7 +22,7 @@ export function norm(S) {
     if (c.type === 'chars') c.list = arr(c.list);
     if (c.type === 'context') { c.w = c.w || 300; c.h = c.h || 170; if (!c.title) c.title = 'Context'; }
     if (c.type === 'lyric') { c.w = c.w || 380; c.h = c.h || 280; }
-    if (c.type === 'rel') { c.w = c.h = Math.max(c.w || 0, c.h || 0) || 420; c.rels = arr(c.rels); if (!c.title) c.title = 'Relationships'; }
+    if (c.type === 'rel') { c.w = c.h = Math.max(c.w || 0, c.h || 0) || 420; c.rels = arr(c.rels); c.hide = arr(c.hide); if (!c.title) c.title = 'Relationships'; }
   });
   return S;
 }
@@ -35,7 +35,8 @@ export function paintEl(el, c) {
     el.style.setProperty('--m', msz(c) + 'px'); el.style.setProperty('--d', (c.drop || 160) + 'px');
     ['marker', 'title', 'act'].forEach(n => el.classList.toggle('k-' + n, c.kind === n));
   }
-  if (c.type === 'context' || c.type === 'lyric' || c.type === 'rel') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
+  if (c.type === 'context' || c.type === 'lyric') { el.style.width = c.w + 'px'; el.style.height = c.h + 'px'; }
+  if (c.type === 'rel') { el.style.width = c.w + 'px'; el.style.height = ''; } // a relationship grid is as wide as you set; its height follows (square diagram, then the connection strip)
 }
 
 /* **bold**, *italic*, __underline__ (typed with Ctrl/Cmd + B / I / U) */
@@ -161,7 +162,7 @@ const secs = x => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(x || ''); return m ? 
 const cx = c => c.type === 'marker' ? c.x + ((c.text || '').length * msz(c) * 1.7 * .55 + msz(c) * 2.2) / 2 : c.x + ((c.type === 'context' || c.type === 'lyric' || c.type === 'rel') ? (c.w || 300) : 380) / 2;
 const hms = (n, h) => { const p = v => String(v).padStart(2, '0'), H = Math.floor(n / 3600), M = Math.floor(n % 3600 / 60); return h ? `${H}:${p(M)}:${p(n % 60)}` : `${M}:${p(n % 60)}`; };
 /* does expanding a scene/song/chart reveal anything beyond the collapsed view? (if not, no arrow) */
-export const hasMore = c => c.type === 'chars' ? arr(c.list).some(h => h.t)
+export const hasMore = c => c.type === 'rel' ? arr(c.rels).length > 0 : c.type === 'chars' ? arr(c.list).some(h => h.t)
   : (c.type === 'scene' || c.type === 'song') ? !!(c.set || arr(c.chars).length || (c.ly && c.ly.t) || c.sketch || arr(c.segs).some(g => g.t || (!g.h && g.t))) : true;
 
 /* ---- plain-text export (right-click > Copy text) ---- */
@@ -259,7 +260,7 @@ function chart(c) {
 
 function foot(el, c, o) {
   const t = c.type, f = mk('div', 'ft');
-  if (o.ex && (t === 'scene' || t === 'song' || t === 'chars')) {
+  if (o.ex && (t === 'scene' || t === 'song' || t === 'chars' || t === 'rel')) {
     const ex = mk('button', 'ex'); ex.innerHTML = c.open ? UP : DN; ex.setAttribute('aria-label', c.open ? 'Collapse' : 'Expand'); ex.onclick = () => o.ex(c); f.appendChild(ex);
   }
   if (t === 'scene' || t === 'song') {
@@ -287,60 +288,107 @@ function lyricCard(el, c, S, o) { // the lyric, popped out onto the board as a c
   bd.appendChild(tx); el.append(hd, bd); paint();
 }
 
-/* ---- relationship grid: every character on a circle; lines between them carry a label and a note ---- */
-export function ringNames(S, c) {
-  const seen = new Map(), add = (n, g) => { n = String(n || '').trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), { n, g: g === 'f' ? 'f' : 'm' }); };
+/* ---- relationship grid: every character on a circle; knots join them; click a knot or line and the connection's text (and both characters' paragraphs) expand out ---- */
+const lc = t => String(t || '').toLowerCase();
+export function ringNames(S, c, all) {
+  const seen = new Map(), add = (n, g) => { n = String(n || '').trim(); if (n && !seen.has(lc(n))) seen.set(lc(n), { n, g: g === 'f' ? 'f' : 'm' }); };
   S.cards.forEach(x => { if (x.type === 'chars') arr(x.list).forEach(h => add(h.n, h.g)); });
   S.cards.forEach(x => { if (x.type === 'scene' || x.type === 'song') arr(x.chars).forEach(h => add(h.n, h.g)); });
   arr(c.rels).forEach(r => { add(r.a); add(r.b); });
-  return [...seen.values()];
+  const hid = arr(c.hide).map(lc); return [...seen.values()].filter(h => all || !hid.includes(lc(h.n)));
+}
+export const missingNames = (S, c) => { const hid = arr(c.hide).map(lc); return ringNames(S, c, true).filter(h => hid.includes(lc(h.n))); };
+function chEntry(S, c, name, create, g) { // a character's role + paragraph: from the character chart when there is one, otherwise kept in the grid itself
+  const k = S.cards.find(x => x.type === 'chars');
+  if (k) { let h = arr(k.list).find(x => lc(x.n) === lc(name)); if (!h && create) { h = { n: name, g: g || 'm', h: '', t: '' }; k.list.push(h); } return h || null; }
+  c.cn = c.cn || {}; const key = lc(name); if (!c.cn[key] && create) c.cn[key] = { h: '', t: '' }; return c.cn[key] || null;
 }
 const NS = 'http://www.w3.org/2000/svg', svgEl = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
-document.addEventListener('pointerdown', e => { document.querySelectorAll('.card.rel').forEach(el => { if (el._rs != null && !el.contains(e.target) && el._rel) { el._rs = null; el._rel.redo(); } }); }, true); // clicking anywhere off closes the note
-function relWire(el) { // taps on a line select it (the line, both characters, and a note box); a tap elsewhere in the grid lets go
+const relOpen = el => el._rs != null || el._rc != null;
+function closeRel(el) { // the boxes shrink back into the knot / names, then go
+  if (!relOpen(el)) return; el._rs = el._rc = null; el.classList.add('rclosing');
+  setTimeout(() => { el.classList.remove('rclosing'); if (el._rel && !relOpen(el)) el._rel.redo(); }, 170);
+}
+document.addEventListener('pointerdown', e => { document.querySelectorAll('.card.rel').forEach(el => { if (relOpen(el) && !el.contains(e.target)) closeRel(el); }); }, true);
+function relWire(el) { // taps: a knot/line or a name opens its boxes; the ✕ removes a name; a tap anywhere else lets go
   if (el._relw) return; el._relw = 1; let d0 = null;
   el.addEventListener('pointerdown', e => { d0 = [e.clientX, e.clientY]; });
   el.addEventListener('pointerup', e => {
     const st = el._rel; if (!st || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 6 || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0)) return;
-    const u = document.elementFromPoint(e.clientX, e.clientY), h = u && u.closest('[data-rl]');
-    if (h) { const i = +h.dataset.rl; el._rs = el._rs === i ? null : i; st.redo(); }
-    else if (el._rs != null && !(u && u.closest('.rpop,.rlb'))) { el._rs = null; st.redo(); }
+    const u = document.elementFromPoint(e.clientX, e.clientY), c = st.c;
+    const x = u && u.closest('.rx'); if (x && st.o.edit) { // delete a character from this box (asks first if it has connections here)
+      const nm = x.closest('.rn').dataset.n, hit = arr(c.rels).filter(r => lc(r.a) === lc(nm) || lc(r.b) === lc(nm));
+      if (hit.length && !confirm('Remove ' + nm + ' from this box? Its ' + hit.length + ' connection' + (hit.length > 1 ? 's' : '') + ' here will be deleted too.')) return;
+      c.rels = arr(c.rels).filter(r => !hit.includes(r)); c.hide = arr(c.hide).concat(nm); el._rs = el._rc = null; st.o.relChange && st.o.relChange(c); st.redo(); return;
+    }
+    const k = u && u.closest('[data-rl]'), p = u && u.closest('.rn');
+    if (k) { const i = +k.dataset.rl; if (el._rs === i) closeRel(el); else { el._rs = i; el._rc = null; st.redo(); } return; }
+    if (p) { const nm = p.dataset.n; if (el._rc === nm) closeRel(el); else { el._rc = nm; el._rs = null; st.redo(); } return; }
+    if (relOpen(el) && !(u && u.closest('.rpop,.rcb'))) closeRel(el);
   });
 }
 function relCard(el, c, S, o) {
-  el.classList.remove('open'); relWire(el);
-  const redo = () => { ro(el, c, S, o); if (o.after) o.after(el, c); }; el._rel = { redo };
-  const names = ringNames(S, c), n = names.length, edit = !!o.edit, say = () => o.relChange && o.relChange(c);
+  el.classList.toggle('open', !!c.open); relWire(el);
+  const redo = () => { ro(el, c, S, o); if (o.after) o.after(el, c); }; el._rel = { redo, c, o };
+  const R = arr(c.rels), names = ringNames(S, c), n = names.length, edit = !!o.edit, say = () => o.relChange && o.relChange(c);
+  const at = nm => names.findIndex(x => lc(x.n) === lc(nm)), ok = r => at(r.a) >= 0 && at(r.b) >= 0 && at(r.a) !== at(r.b);
+  el.classList.toggle('nomore', !R.some(ok));
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), sq = mk('div', 'rgs'), svg = svgEl('svg', { class: 'rl', viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
   hd.appendChild(o.title || (c.title ? rt('tt', c.title) : mk('div', 'tt', '\u00a0')));
-  const pos = i => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]; }, at = nm => names.findIndex(x => x.n.toLowerCase() === String(nm).toLowerCase());
-  let sel = el._rs == null ? -1 : el._rs; const R = arr(c.rels); if (sel >= R.length || at((R[sel] || {}).a) < 0) sel = el._rs = -1; // (the selected one may have been deleted)
-  const lit = new Set(), mids = [];
+  const pts = names.map((_, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]; });
+  let sel = el._rs == null ? -1 : el._rs, rc = el._rc == null ? null : el._rc;
+  if (sel >= R.length || (sel >= 0 && !ok(R[sel]))) sel = el._rs = -1; if (rc != null && at(rc) < 0) rc = el._rc = null; if (sel >= 0) rc = el._rc = null;
+  const lit = new Set(), L = [];
   R.forEach((r, i) => {
-    const a = at(r.a), b = at(r.b); if (a < 0 || b < 0 || a === b) return;
-    const [x1, y1] = pos(a), [x2, y2] = pos(b); if (i === sel) { lit.add(a); lit.add(b); }
-    svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), x1, y1, x2, y2 }));
-    svg.appendChild(svgEl('line', { class: 'rh', 'data-rl': i, x1, y1, x2, y2 })); mids.push([i, (x1 + x2) / 2, (y1 + y2) / 2]);
+    if (!ok(r)) return; const a = at(r.a), b = at(r.b), [x1, y1] = pts[a], [x2, y2] = pts[b], ends = 'n' + a + ' n' + b, base = { 'data-rl': i, 'data-ends': ends, x1, y1, x2, y2 };
+    svg.appendChild(svgEl('line', { class: 'rh', ...base })); svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), ...base })); // (the wide invisible one catches the mouse; it comes first so hovering it can style the visible one)
+    L.push({ i, a, b, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, ends }); if (i === sel) { lit.add(a); lit.add(b); }
   });
-  sq.appendChild(svg); if (sel >= 0) sq.classList.add('dim');
-  names.forEach((h, i) => { const [x, y] = pos(i), p = mk('div', 'rn' + (lit.has(i) ? ' on' : ''), h.n); p.dataset.n = h.n; p.style.cssText = `left:${x}%;top:${y}%;background:${GC[h.g]}`; sq.appendChild(p); });
-  mids.forEach(([i, x, y]) => { // the little text box in the middle of each line
-    const r = R[i]; if (!edit && !r.t) return;
-    const l = mk('div', 'rlb' + (i === sel ? ' on' : '')); l.style.cssText = `left:${x}%;top:${y}%`;
-    if (edit) l.appendChild(rte('rlt', '…', r.t, false, v => { r.t = v; say(); })); else rich(l, r.t); sq.appendChild(l);
+  if (rc != null) lit.add(at(rc));
+  sq.appendChild(svg); if (sel >= 0 || rc != null) sq.classList.add('dim');
+  names.forEach((h, i) => { const p = mk('div', 'rn' + (lit.has(i) ? ' on' : ''), h.n); p.dataset.n = h.n; p.dataset.i = 'n' + i; p.style.cssText = `left:${pts[i][0]}%;top:${pts[i][1]}%;background:${GC[h.g]}`; if (edit) { const x = mk('span', 'rx', '×'); x.title = 'Remove from this box'; p.appendChild(x); } sq.appendChild(p); });
+  L.forEach(q => { const k = mk('button', 'rk' + (q.i === sel ? ' on' : '')); k.type = 'button'; k.innerHTML = KNOT; k.dataset.rl = q.i; k.dataset.ends = q.ends; k.setAttribute('aria-label', 'Connection: ' + R[q.i].a + ' and ' + R[q.i].b); k.style.cssText = `left:${q.mx}%;top:${q.my}%`; sq.appendChild(k); });
+  // hover: a name lights its lines, a line/knot lights both of its names
+  const clr = () => sq.querySelectorAll('.hv').forEach(x => x.classList.remove('hv'));
+  sq.addEventListener('mouseover', e => {
+    clr(); const p = e.target.closest('.rn'), k = e.target.closest('[data-rl]');
+    if (p) sq.querySelectorAll('[data-ends~="' + p.dataset.i + '"]').forEach(x => x.classList.add('hv'));
+    if (k) { sq.querySelectorAll('[data-rl="' + k.dataset.rl + '"]').forEach(x => x.classList.add('hv')); k.dataset.ends.split(' ').forEach(t => { const q = sq.querySelector('.rn[data-i="' + t + '"]'); if (q) q.classList.add('hv'); }); }
   });
-  if (sel >= 0) { // the note box: open while its line is selected
-    const m = mids.find(q => q[0] === sel), r = R[sel];
-    if (m) {
-      const p = mk('div', 'rpop'), below = m[2] < 55; p.style.cssText = `left:${Math.min(72, Math.max(28, m[1]))}%;top:${below ? m[2] + 7 : m[2] - 7}%;transform:translate(-50%,${below ? '0' : '-100%'})`;
-      if (edit) {
-        p.appendChild(rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
-        const x = mk('button', 'rpx', 'Remove'); x.type = 'button'; x.onclick = () => { c.rels.splice(sel, 1); el._rs = null; say(); redo(); }; p.appendChild(x);
-      } else block(p, r.n || '');
-      sq.appendChild(p);
-    }
-  }
+  sq.addEventListener('mouseleave', clr);
+  /* the boxes: a character's role + paragraph, and the connection's own text. They sit in tidy slots and grow out of the name / knot. */
+  const box = (cls, x, y, w, h, anc) => { const b = mk('div', cls); b.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;transform-origin:${(anc[0] - x) / w * 100}% ${(anc[1] - y) / h * 100}%`; return b; };
+  const charBox = (i, x, y, w, h) => {
+    const g = names[i], ent = chEntry(S, c, g.n, false) || {}, b = box('rcb', x, y, w, h, pts[i]), top = mk('div', 'rch'), wr = (k, v) => { chEntry(S, c, g.n, true, g.g)[k] = v; say(); };
+    b.style.setProperty('--cc', GC[g.g]); top.appendChild(mk('b', 0, g.n));
+    if (edit) { top.appendChild(rte('rcs', 'Role', ent.h, false, v => wr('h', v))); b.append(top, rte('rcp', 'Paragraph', ent.t, true, v => wr('t', v))); }
+    else { if (ent.h) top.appendChild(rich(mk('span', 'rcs'), ent.h)); b.append(top, bl('rcp', ent.t || '')); }
+    return b;
+  };
+  const chips = (r, cl) => { const w = mk('div', cl || 'rcc'); [r.a, r.b].forEach((nm, j) => { if (j) { const k = mk('span', 'rkn'); k.innerHTML = KNOT; w.appendChild(k); } const h = names[at(nm)]; const p = mk('span', 'rchip', nm); p.style.background = GC[h ? h.g : 'm']; w.appendChild(p); }); return w; };
+  if (sel >= 0) {
+    const q = L.find(z => z.i === sel), r = R[sel], A = q.a, B = q.b, left = pts[A][0] <= pts[B][0] ? A : B, right = left === A ? B : A, band = i => pts[i][1] < 50 ? 0 : 1, Y = [3, 70], bl0 = band(left), br0 = band(right);
+    sq.appendChild(charBox(left, 2, Y[bl0], 46, 27)); sq.appendChild(charBox(right, 52, Y[br0], 46, 27));
+    const ly = bl0 === br0 ? (bl0 === 0 ? 67 : 3) : 35, p = box('rpop', 18, ly, 64, 30, [q.mx, q.my]);
+    p.appendChild(chips(r, 'rcc'));
+    if (edit) {
+      p.append(rte('rpt', 'How are they connected?', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
+      const x = mk('button', 'rpx', 'Remove'); x.type = 'button'; x.onclick = () => { c.rels.splice(sel, 1); el._rs = null; say(); redo(); }; p.appendChild(x);
+    } else { if (r.t) p.appendChild(rich(mk('div', 'rpt'), r.t)); p.appendChild(bl('rpn', r.n || '')); }
+    sq.appendChild(p);
+  } else if (rc != null) { const i = at(rc); sq.appendChild(charBox(i, 15, pts[i][1] < 50 ? 62 : 4, 70, 34)); }
   bd.appendChild(sq); el.append(hd, bd);
+  // the strip: every connection's text, side by side (opens with the arrow)
+  const strip = mk('div', 'rstrip');
+  R.forEach((r, i) => {
+    if (!ok(r)) return; const k = mk('div', 'rcn'); k.appendChild(chips(r));
+    if (edit) k.append(rte('rpt', 'How are they connected?', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
+    else { if (r.t) k.appendChild(rich(mk('div', 'rpt'), r.t)); k.appendChild(bl('rpn', r.n || '')); }
+    strip.appendChild(k);
+  });
+  strip.addEventListener('wheel', e => { if (e.deltaY && !e.deltaX && strip.scrollWidth > strip.clientWidth) { strip.scrollLeft += e.deltaY; e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+  if (strip.childNodes.length) el.appendChild(wrap(strip));
+  foot(el, c, strip.childNodes.length ? o : { ...o, ex: null });
 }
 
 /* o: { ex(c), len(c, input), title, body, pic, mid, dot } — the editor passes inputs in place of the read-only bits */

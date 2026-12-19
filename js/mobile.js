@@ -1,9 +1,9 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=21';
-import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=21';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=22';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=22';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=21';
-import { exportStory } from './io.js?v=21';
+import { initComments } from './comments.js?v=22';
+import { exportStory } from './io.js?v=22';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -11,7 +11,7 @@ let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = ''
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // add ?debug to the URL for a small zoom/position readout
-const BUILD = 'build 21', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 22', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); }; // gestures redraw once per frame
 /* The dots and the picture are two tiled layers just a little bigger than the screen. Panning and pinching only move/scale them with a transform
@@ -49,7 +49,7 @@ function bg() {
 function build(c) {
   let el = els[c.id]; if (!el) { el = els[c.id] = mk('div'); el.dataset.id = c.id; world.appendChild(el); }
   el.className = cls(c); el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`;
-  paintEl(el, c); ro(el, c, S, { close: lc => toggleLyric(lc.of) });
+  paintEl(el, c); ro(el, c, S, { close: lc => toggleLyric(lc.of), ex: c.type === 'rel' ? () => {} : null }); // (a relationship grid's arrow is handled by the tap code below)
 }
 function toggleLyric(id) { // tapping the Lyric bubble pops it out onto the board (just for viewing)
   const o = D(id); if (!o) return; const ex = S.cards.find(x => x.type === 'lyric' && x.of === id);
@@ -86,7 +86,7 @@ const info = e => {
 const rebase = e => { const t = info(e); g = t.n ? { ...t, px: S.px, py: S.py, z: S.z, m: false, R: vp.getBoundingClientRect() } : null; };
 vp.addEventListener('touchstart', e => {
   if (!S) return;
-  if (e.touches.length === 1 && e.target.closest('.cnote,#cc')) { g = null; return; } // a lone press on a note belongs to the note
+  if (e.touches.length === 1 && e.target.closest('.cnote,#cc,.rstrip')) { g = null; return; } // a lone press on a note belongs to the note
   world.classList.add('gest'); // lets Safari scale a cached bitmap instead of re-drawing every card each frame
   rebase(e); // any finger added or removed restarts the gesture from the current view, so nothing jumps
 }, { passive: true });
@@ -126,7 +126,9 @@ vp.addEventListener('pointerup', e => {
   if (!s || !s.el || (C && C.mode()) || Date.now() - s.t > 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) return;
   const u = document.elementFromPoint(e.clientX, e.clientY), g = u && u.closest('[data-go]'); if (g) return goTo(g.dataset.go);
   const ly = u && u.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return toggleLyric(ly.dataset.ly);
-  const c = D(s.el.dataset.id); if (c && ['scene', 'song', 'chars'].includes(c.type) && hasMore(c)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
+  const c = D(s.el.dataset.id);
+  if (c && c.type === 'rel' && u && u.closest('.ex')) { c.open = !c.open; setOpen(els[c.id], c); links(); return; } // the arrow under a relationship grid opens its connection strip
+  if (c && ['scene', 'song', 'chars'].includes(c.type) && hasMore(c)) { c.open = !c.open; setOpen(els[c.id], c); links(); }
 }, true);
 
 /* ---- load + boot ---- */
