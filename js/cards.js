@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, KNOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=22';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=23';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -340,15 +340,17 @@ function relCard(el, c, S, o) {
   if (sel >= R.length || (sel >= 0 && !ok(R[sel]))) sel = el._rs = -1; if (rc != null && at(rc) < 0) rc = el._rc = null; if (sel >= 0) rc = el._rc = null;
   const lit = new Set(), L = [];
   R.forEach((r, i) => {
-    if (!ok(r)) return; const a = at(r.a), b = at(r.b), [x1, y1] = pts[a], [x2, y2] = pts[b], ends = 'n' + a + ' n' + b, base = { 'data-rl': i, 'data-ends': ends, x1, y1, x2, y2 };
-    svg.appendChild(svgEl('line', { class: 'rh', ...base })); svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), ...base })); // (the wide invisible one catches the mouse; it comes first so hovering it can style the visible one)
-    L.push({ i, a, b, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, ends }); if (i === sel) { lit.add(a); lit.add(b); }
+    if (!ok(r)) return; const a = at(r.a), b = at(r.b), [x1, y1] = pts[a], [x2, y2] = pts[b], ends = 'n' + a + ' n' + b, base = { 'data-rl': i, 'data-ends': ends };
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, gap = Math.min(5.5, len * .14);
+    svg.appendChild(svgEl('line', { class: 'rh', ...base, x1, y1, x2, y2 })); // the wide invisible one catches the mouse
+    [[x1, y1, mx - ux * gap, my - uy * gap], [mx + ux * gap, my + uy * gap, x2, y2]].forEach(([p, q, p2, q2]) => svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), ...base, x1: p, y1: q, x2: p2, y2: q2 }))); // the line has a gap where the link mark sits
+    L.push({ i, a, b, mx, my, ends, ang: Math.atan2(dy, dx) * 180 / Math.PI }); if (i === sel) { lit.add(a); lit.add(b); }
   });
   if (rc != null) lit.add(at(rc));
   sq.appendChild(svg); if (sel >= 0 || rc != null) sq.classList.add('dim');
   names.forEach((h, i) => { const p = mk('div', 'rn' + (lit.has(i) ? ' on' : ''), h.n); p.dataset.n = h.n; p.dataset.i = 'n' + i; p.style.cssText = `left:${pts[i][0]}%;top:${pts[i][1]}%;background:${GC[h.g]}`; if (edit) { const x = mk('span', 'rx', '×'); x.title = 'Remove from this box'; p.appendChild(x); } sq.appendChild(p); });
-  L.forEach(q => { const k = mk('button', 'rk' + (q.i === sel ? ' on' : '')); k.type = 'button'; k.innerHTML = KNOT; k.dataset.rl = q.i; k.dataset.ends = q.ends; k.setAttribute('aria-label', 'Connection: ' + R[q.i].a + ' and ' + R[q.i].b); k.style.cssText = `left:${q.mx}%;top:${q.my}%`; sq.appendChild(k); });
-  // hover: a name lights its lines, a line/knot lights both of its names
+  L.forEach(q => { const k = mk('button', 'rk' + (q.i === sel ? ' on' : '')); k.type = 'button'; k.dataset.rl = q.i; k.dataset.ends = q.ends; k.setAttribute('aria-label', 'Connection: ' + R[q.i].a + ' and ' + R[q.i].b); k.style.cssText = `left:${q.mx}%;top:${q.my}%;--a:${q.ang}deg`; sq.appendChild(k); }); // a short dash lying along its line
+  // hover: a name lights its lines, a line / link mark lights both of its names
   const clr = () => sq.querySelectorAll('.hv').forEach(x => x.classList.remove('hv'));
   sq.addEventListener('mouseover', e => {
     clr(); const p = e.target.closest('.rn'), k = e.target.closest('[data-rl]');
@@ -356,37 +358,43 @@ function relCard(el, c, S, o) {
     if (k) { sq.querySelectorAll('[data-rl="' + k.dataset.rl + '"]').forEach(x => x.classList.add('hv')); k.dataset.ends.split(' ').forEach(t => { const q = sq.querySelector('.rn[data-i="' + t + '"]'); if (q) q.classList.add('hv'); }); }
   });
   sq.addEventListener('mouseleave', clr);
-  /* the boxes: a character's role + paragraph, and the connection's own text. They sit in tidy slots and grow out of the name / knot. */
-  const box = (cls, x, y, w, h, anc) => { const b = mk('div', cls); b.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;transform-origin:${(anc[0] - x) / w * 100}% ${(anc[1] - y) / h * 100}%`; return b; };
-  const charBox = (i, x, y, w, h) => {
-    const g = names[i], ent = chEntry(S, c, g.n, false) || {}, b = box('rcb', x, y, w, h, pts[i]), top = mk('div', 'rch'), wr = (k, v) => { chEntry(S, c, g.n, true, g.g)[k] = v; say(); };
-    b.style.setProperty('--cc', GC[g.g]); top.appendChild(mk('b', 0, g.n));
-    if (edit) { top.appendChild(rte('rcs', 'Role', ent.h, false, v => wr('h', v))); b.append(top, rte('rcp', 'Paragraph', ent.t, true, v => wr('t', v))); }
-    else { if (ent.h) top.appendChild(rich(mk('span', 'rcs'), ent.h)); b.append(top, bl('rcp', ent.t || '')); }
-    return b;
+  /* the boxes are opaque and in front. A character's box grows out of the name; the connection's box opens right over its link mark.
+     If something is in the way, the character boxes move (the connection's box stays put). */
+  const hit = (a, b) => a.x < b.x + b.w + 1.5 && a.x + a.w + 1.5 > b.x && a.y < b.y + b.h + 1.5 && a.y + a.h + 1.5 > b.y;
+  const pillBox = i => { const w = names[i].n.length * 1.6 + 7; return { x: pts[i][0] - w / 2, y: pts[i][1] - 3.8, w, h: 7.6 }; };
+  const spot = (i, w, h, avoid) => { // the free spot closest to the name (touching it if it can), leaning towards the middle of the square
+    const [px, py] = pts[i], bad = [...avoid, pillBox(i)]; let best = null;
+    for (let x = 1; x <= 99 - w; x += 1.5) for (let y = 1; y <= 99 - h; y += 1.5) {
+      const b = { x, y, w, h }; if (bad.some(a => hit(b, a))) continue;
+      const d = Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(y - py, 0, py - y - h)) + .08 * Math.hypot(x + w / 2 - 50, y + h / 2 - 50);
+      if (!best || d < best.d) best = { ...b, d };
+    }
+    return best || { x: Math.min(99 - w, Math.max(1, px - w / 2)), y: Math.min(99 - h, Math.max(1, py < 50 ? py + 4.5 : py - 4.5 - h)), w, h };
   };
-  const chips = (r, cl) => { const w = mk('div', cl || 'rcc'); [r.a, r.b].forEach((nm, j) => { if (j) { const k = mk('span', 'rkn'); k.innerHTML = KNOT; w.appendChild(k); } const h = names[at(nm)]; const p = mk('span', 'rchip', nm); p.style.background = GC[h ? h.g : 'm']; w.appendChild(p); }); return w; };
+  const place = (cls, r, anc) => { const b = mk('div', cls); b.style.cssText = `left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;transform-origin:${(anc[0] - r.x) / r.w * 100}% ${(anc[1] - r.y) / r.h * 100}%`; return b; };
+  const charBox = (i, avoid) => {
+    const g = names[i], ent = chEntry(S, c, g.n, false) || {}, r = spot(i, 40, 26, avoid), b = place('rcb', r, pts[i]), wr = v => { chEntry(S, c, g.n, true, g.g).t = v; say(); };
+    b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('b', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b); return r;
+  };
   if (sel >= 0) {
-    const q = L.find(z => z.i === sel), r = R[sel], A = q.a, B = q.b, left = pts[A][0] <= pts[B][0] ? A : B, right = left === A ? B : A, band = i => pts[i][1] < 50 ? 0 : 1, Y = [3, 70], bl0 = band(left), br0 = band(right);
-    sq.appendChild(charBox(left, 2, Y[bl0], 46, 27)); sq.appendChild(charBox(right, 52, Y[br0], 46, 27));
-    const ly = bl0 === br0 ? (bl0 === 0 ? 67 : 3) : 35, p = box('rpop', 18, ly, 64, 30, [q.mx, q.my]);
-    p.appendChild(chips(r, 'rcc'));
-    if (edit) {
-      p.append(rte('rpt', 'How are they connected?', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
-      const x = mk('button', 'rpx', 'Remove'); x.type = 'button'; x.onclick = () => { c.rels.splice(sel, 1); el._rs = null; say(); redo(); }; p.appendChild(x);
-    } else { if (r.t) p.appendChild(rich(mk('div', 'rpt'), r.t)); p.appendChild(bl('rpn', r.n || '')); }
+    const q = L.find(z => z.i === sel), r = R[sel], lw = 40, lh = 22, lr = { x: Math.min(99 - lw, Math.max(1, q.mx - lw / 2)), y: Math.min(99 - lh, Math.max(1, q.my - lh / 2)), w: lw, h: lh };
+    const ra = charBox(q.a, [lr]); charBox(q.b, [lr, ra]);
+    const p = place('rpop', lr, [q.mx, q.my]);
+    if (edit) p.append(rte('rpt', 'Title', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }));
+    else { if (r.t) p.appendChild(rich(mk('div', 'rpt'), r.t)); p.appendChild(bl('rpn', r.n || '')); }
     sq.appendChild(p);
-  } else if (rc != null) { const i = at(rc); sq.appendChild(charBox(i, 15, pts[i][1] < 50 ? 62 : 4, 70, 34)); }
+  } else if (rc != null) charBox(at(rc), []);
   bd.appendChild(sq); el.append(hd, bd);
-  // the strip: every connection's text, side by side (opens with the arrow)
+  // the strip: every connection's text, side by side (opens with the arrow); the mouse wheel / trackpad scrolls it sideways
+  const chips = r => { const w = mk('div', 'rcc'); [r.a, r.b].forEach((nm, j) => { if (j) w.appendChild(mk('span', 'rdash')); const h = names[at(nm)], p = mk('span', 'rchip', nm); p.style.background = GC[h ? h.g : 'm']; w.appendChild(p); }); return w; };
   const strip = mk('div', 'rstrip');
   R.forEach((r, i) => {
     if (!ok(r)) return; const k = mk('div', 'rcn'); k.appendChild(chips(r));
-    if (edit) k.append(rte('rpt', 'How are they connected?', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Notes', r.n, true, v => { r.n = v; say(); }));
+    if (edit) k.append(rte('rpt', 'Title', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }));
     else { if (r.t) k.appendChild(rich(mk('div', 'rpt'), r.t)); k.appendChild(bl('rpn', r.n || '')); }
     strip.appendChild(k);
   });
-  strip.addEventListener('wheel', e => { if (e.deltaY && !e.deltaX && strip.scrollWidth > strip.clientWidth) { strip.scrollLeft += e.deltaY; e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+  strip.addEventListener('wheel', e => { strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; e.preventDefault(); e.stopPropagation(); }, { passive: false });
   if (strip.childNodes.length) el.appendChild(wrap(strip));
   foot(el, c, strip.childNodes.length ? o : { ...o, ex: null });
 }

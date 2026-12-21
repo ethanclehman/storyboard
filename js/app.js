@@ -1,9 +1,9 @@
-import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=22';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames } from './cards.js?v=22';
+import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=23';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames } from './cards.js?v=23';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=22';
-import { exportStory, readImport, pickFile } from './io.js?v=22';
+import { initComments } from './comments.js?v=23';
+import { exportStory, readImport, pickFile } from './io.js?v=23';
 
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), stat = $('#stat'), cm = $('#cm'), nm = $('#name');
 let C, me = null, RO = false, stories = [], cur = null, meta = null, S = null, zTop = 1, tm = 0, pt = 0, saving = false, lastErr = '', pk,
@@ -360,6 +360,8 @@ function menu(x, y, items) {
   cm.style.display = 'block'; cm.style.left = Math.max(4, Math.min(x, innerWidth - cm.offsetWidth - 8)) + 'px'; cm.style.top = Math.max(4, Math.min(y, innerHeight - cm.offsetHeight - 8)) + 'px';
 }
 function ctx(x, y, t) {
+  const rk = t && t.closest && t.closest('.rk'); // right-click a link mark
+  if (rk && !RO) { const card = rk.closest('.card.rel'), c = D(card.dataset.id), k = +rk.dataset.rl; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { c.rels.splice(k, 1); card._rs = null; build(card, c); save(); } }]); }
   if (RO || !t.closest || t.closest('.dot')) return;
   const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.marker');
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
