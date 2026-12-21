@@ -298,28 +298,26 @@ select.pl.gry option{color:#202124;background:#fff}
 .rx{display:inline-block;width:0;overflow:hidden;margin-left:0;opacity:0;font-weight:700;vertical-align:baseline;transition:width .15s,margin .15s,opacity .15s}
 .rn:hover .rx{width:.9em;margin-left:.45em;opacity:.9}
 .rx:hover{opacity:1;text-shadow:0 0 4px #fff}
-.rk{position:absolute;z-index:6;transform:translate(-50%,-50%);width:clamp(20px,8cqw,32px);height:clamp(14px,5.6cqw,22px);padding:0 3px;border:2px solid var(--c);border-radius:999px;background:#fff;color:var(--c);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s,box-shadow .18s,background .15s,color .15s}
-.rk:hover,.rk.hv{transform:translate(-50%,-50%) scale(1.22) rotate(-6deg);box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.rk.on{background:var(--c);color:#fff;box-shadow:0 0 0 4px #fff,0 0 0 7px var(--c)}
-.rpop,.rcb{position:absolute;z-index:5;overflow:auto;background:#fff;border-radius:10px;box-shadow:0 5px 16px rgba(0,0,0,.32);padding:6px 9px;font-size:clamp(10px,3.3cqw,14px);line-height:1.35;color:#202124;animation:rpin .2s cubic-bezier(.2,.8,.3,1) both}
+.rk{position:absolute;z-index:6;width:clamp(16px,5.6cqw,28px);height:clamp(5px,1.8cqw,8px);padding:0;border:0;border-radius:999px;background:var(--c);cursor:pointer;transform:translate(-50%,-50%) rotate(var(--a,0deg)) scale(var(--s,1));transition:transform .18s,box-shadow .18s}
+.rk::after{content:'';position:absolute;inset:-9px -5px} /* a roomier target than the dash itself */
+.rk:hover,.rk.hv{--s:1.35;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 2px 8px rgba(0,0,0,.4)}
+.rk.on{--s:1.35;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--c)}
+.rpop,.rcb{position:absolute;z-index:8;overflow:auto;background:#fff;opacity:1;border-radius:10px;box-shadow:0 5px 16px rgba(0,0,0,.35);padding:5px 8px;font-size:clamp(10px,3.2cqw,14px);line-height:1.35;color:#202124;animation:rpin .2s cubic-bezier(.2,.8,.3,1) both}
 .rpop{border:2px solid var(--c)}
 .rcb{border:2px solid var(--cc)}
 .rclosing .rpop,.rclosing .rcb{animation:rpout .17s ease-in both}
-@keyframes rpin{from{transform:scale(.15);opacity:0}to{transform:scale(1);opacity:1}}
-@keyframes rpout{from{transform:scale(1);opacity:1}to{transform:scale(.15);opacity:0}}
-.rch{display:flex;align-items:baseline;gap:6px;margin:-6px -9px 5px;padding:4px 9px;background:var(--cc);color:#fff}
-.rch b{font-weight:700;white-space:nowrap}
-.rcs{flex:1;min-width:0;opacity:.95;white-space:nowrap;overflow:hidden}
-.rch .rte{background:rgba(255,255,255,.22);border-radius:5px;padding:0 5px}
-.rcc{display:flex;align-items:center;gap:5px;margin-bottom:4px}
+@keyframes rpin{from{transform:scale(.15)}to{transform:scale(1)}}
+@keyframes rpout{from{transform:scale(1)}to{transform:scale(.15)}}
+.rcnm{display:block;color:var(--cc);font-weight:700;margin-bottom:2px}
+.rcc{display:flex;align-items:center;gap:6px;margin-bottom:4px}
 .rchip{color:#fff;border-radius:999px;padding:1px 8px;font-weight:500;font-size:.92em;white-space:nowrap}
-.rkn{display:inline-block;width:1.7em;height:1.1em;color:var(--c)}
+.rdash{display:inline-block;width:14px;height:4px;border-radius:99px;background:var(--c)}
 .rpt{font-weight:500;margin-bottom:2px}
 .rpt.rte{border-bottom:1px solid #dadce0;padding:1px 0}
 .rpop .rte.ml,.rcb .rte.ml,.rcn .rte.ml{min-height:2.6em;font-size:inherit;border-bottom:0;padding:2px 0}
 .rpop .rte.ml:focus,.rcb .rte.ml:focus,.rcn .rte.ml:focus{border-bottom:0;padding:2px 0}
 .rpx{display:block;margin:4px 0 0 auto;border:0;background:none;color:#80868b;font:inherit;font-size:.85em;text-decoration:underline;cursor:pointer;padding:0}
-.rstrip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 12px 12px;touch-action:pan-x;background:#f6f7f9;-webkit-overflow-scrolling:touch}
+.rstrip{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding:10px 12px 12px;touch-action:pan-x;background:#f6f7f9;-webkit-overflow-scrolling:touch}
 .rcn{flex:0 0 min(78%,280px);scroll-snap-align:start;background:#fff;border:2px solid var(--c);border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.4;color:#202124;max-height:190px;overflow:auto}
 .rdraw{position:absolute;inset:0;width:100%;height:100%;z-index:9998;pointer-events:none;overflow:visible}
 .rdraw line{stroke:#0b8cff;stroke-width:3;stroke-linecap:round}
