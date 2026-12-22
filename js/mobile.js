@@ -1,9 +1,9 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=23';
-import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=23';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=24';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=24';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=23';
-import { exportStory } from './io.js?v=23';
+import { initComments } from './comments.js?v=24';
+import { exportStory } from './io.js?v=24';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
@@ -11,7 +11,7 @@ let me = null, meta = null, cur = null, S = null, C = null, els = {}, bgUrl = ''
 const D = id => S.cards.find(c => c.id === id), msg = t => { $('#msg').textContent = t; };
 
 // add ?debug to the URL for a small zoom/position readout
-const BUILD = 'build 23', DEBUG = /[?&]debug/.test(location.search),
+const BUILD = 'build 24', DEBUG = /[?&]debug/.test(location.search),
   dbg = DEBUG && Object.assign(document.body.appendChild(document.createElement('div')), { textContent: BUILD, style: 'position:fixed;left:6px;bottom:6px;z-index:999;background:#0007;color:#fff;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none' });
 const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; view(false); }); }; // gestures redraw once per frame
 /* The dots and the picture are two tiled layers just a little bigger than the screen. Panning and pinching only move/scale them with a transform

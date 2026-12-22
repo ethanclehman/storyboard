@@ -1,4 +1,4 @@
-import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=23';
+import { DEF, MS, UP, DN, NOTE, DOT, GC, SETC, T, FONTS, OPEN, mk, ink } from './consts.js?v=24';
 
 /* Shared by the editor and the phone viewer: data clean-up and read-only card rendering. */
 export const cls = c => c.type === 'marker' ? 'marker' : 'card ' + c.type;
@@ -114,7 +114,8 @@ function shift(e, out) { // Tab / Shift+Tab on a list line: two spaces per level
 }
 export function rte(k, ph, val, multi, on) {
   const e = mk('div', 'rte ' + k + (multi ? ' ml' : '')); e.contentEditable = 'true'; e.spellcheck = true; e.setAttribute('role', 'textbox'); if (ph) { e.dataset.ph = ph; e.setAttribute('aria-label', ph); }
-  rich(e, val || ''); if (multi) nl2br(e);
+  const sync = () => e.classList.toggle('e', !e.textContent); // (a stray trailing <br> after typed text must not look 'empty')
+  rich(e, val || ''); if (multi) nl2br(e); sync();
   const get = () => { let t = ser(e).replace(/\u00a0/g, ' '); if (e.lastChild && e.lastChild.nodeName === 'BR') t = t.replace(/\n$/, ''); return multi ? t : t.replace(/\n/g, ' '); };
   e.addEventListener('input', ev => {
     if (multi && ev.inputType === 'insertText' && ev.data === ' ') { // "* " at the start of a line turns into a bullet
@@ -123,7 +124,7 @@ export function rte(k, ph, val, multi, on) {
         n.nodeValue = n.nodeValue.slice(0, o - 2) + '• ' + n.nodeValue.slice(o); const nr = document.createRange(), s = getSelection(); nr.setStart(n, o); nr.collapse(true); s.removeAllRanges(); s.addRange(nr);
       }
     }
-    on(get());
+    on(get()); sync();
   });
   e.addEventListener('keydown', ev => {
     const key = ev.key.toLowerCase();
@@ -341,7 +342,7 @@ function relCard(el, c, S, o) {
   const lit = new Set(), L = [];
   R.forEach((r, i) => {
     if (!ok(r)) return; const a = at(r.a), b = at(r.b), [x1, y1] = pts[a], [x2, y2] = pts[b], ends = 'n' + a + ' n' + b, base = { 'data-rl': i, 'data-ends': ends };
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, gap = Math.min(5.5, len * .14);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, gap = Math.min(6.5, len * .16);
     svg.appendChild(svgEl('line', { class: 'rh', ...base, x1, y1, x2, y2 })); // the wide invisible one catches the mouse
     [[x1, y1, mx - ux * gap, my - uy * gap], [mx + ux * gap, my + uy * gap, x2, y2]].forEach(([p, q, p2, q2]) => svg.appendChild(svgEl('line', { class: 'rv' + (i === sel ? ' on' : ''), ...base, x1: p, y1: q, x2: p2, y2: q2 }))); // the line has a gap where the link mark sits
     L.push({ i, a, b, mx, my, ends, ang: Math.atan2(dy, dx) * 180 / Math.PI }); if (i === sel) { lit.add(a); lit.add(b); }
@@ -361,28 +362,27 @@ function relCard(el, c, S, o) {
   /* the boxes are opaque and in front. A character's box grows out of the name; the connection's box opens right over its link mark.
      If something is in the way, the character boxes move (the connection's box stays put). */
   const hit = (a, b) => a.x < b.x + b.w + 1.5 && a.x + a.w + 1.5 > b.x && a.y < b.y + b.h + 1.5 && a.y + a.h + 1.5 > b.y;
-  const pillBox = i => { const w = names[i].n.length * 1.6 + 7; return { x: pts[i][0] - w / 2, y: pts[i][1] - 3.8, w, h: 7.6 }; };
-  const spot = (i, w, h, avoid) => { // the free spot closest to the name (touching it if it can), leaning towards the middle of the square
-    const [px, py] = pts[i], bad = [...avoid, pillBox(i)]; let best = null;
-    for (let x = 1; x <= 99 - w; x += 1.5) for (let y = 1; y <= 99 - h; y += 1.5) {
-      const b = { x, y, w, h }; if (bad.some(a => hit(b, a))) continue;
-      const d = Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(y - py, 0, py - y - h)) + .08 * Math.hypot(x + w / 2 - 50, y + h / 2 - 50);
-      if (!best || d < best.d) best = { ...b, d };
+  /* A character's name grows into a header bar right where the name is, with its paragraph (about 4 lines) coming out underneath
+     (above, near the bottom edge). If something is in the way, the whole unit slides to the nearest free spot. */
+  const HH = 8, PP = 20, UW = 40;
+  const unit = (i, avoid) => {
+    const [px, py] = pts[i], h = HH + PP, up = py > 55; let best = null;
+    for (let x = 1; x <= 99 - UW; x += 1.5) for (let y = 1; y <= 99 - h; y += 1.5) {
+      const b = { x, y, w: UW, h }; if (avoid.some(a => hit(b, a))) continue;
+      const d = Math.hypot(x + UW / 2 - px, (up ? y + PP + HH / 2 : y + HH / 2) - py); if (!best || d < best.d) best = { ...b, d, up };
     }
-    return best || { x: Math.min(99 - w, Math.max(1, px - w / 2)), y: Math.min(99 - h, Math.max(1, py < 50 ? py + 4.5 : py - 4.5 - h)), w, h };
+    return best || { x: Math.min(99 - UW, Math.max(1, px - UW / 2)), y: Math.min(99 - h, Math.max(1, up ? py + HH / 2 - h : py - HH / 2)), w: UW, h, up };
   };
   const place = (cls, r, anc) => { const b = mk('div', cls); b.style.cssText = `left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;transform-origin:${(anc[0] - r.x) / r.w * 100}% ${(anc[1] - r.y) / r.h * 100}%`; return b; };
   const charBox = (i, avoid) => {
-    const g = names[i], ent = chEntry(S, c, g.n, false) || {}, r = spot(i, 40, 26, avoid), b = place('rcb', r, pts[i]), wr = v => { chEntry(S, c, g.n, true, g.g).t = v; say(); };
-    b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('b', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b); return r;
+    const g = names[i], ent = chEntry(S, c, g.n, false) || {}, r = unit(i, avoid), b = place('rcb' + (r.up ? ' up' : ''), r, pts[i]), wr = v => { chEntry(S, c, g.n, true, g.g).t = v; say(); };
+    b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('div', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b); return r;
   };
   if (sel >= 0) {
-    const q = L.find(z => z.i === sel), r = R[sel], lw = 40, lh = 22, lr = { x: Math.min(99 - lw, Math.max(1, q.mx - lw / 2)), y: Math.min(99 - lh, Math.max(1, q.my - lh / 2)), w: lw, h: lh };
+    const q = L.find(z => z.i === sel), r = R[sel], lw = 36, lh = 20, lr = { x: Math.min(99 - lw, Math.max(1, q.mx - lw / 2)), y: Math.min(99 - lh, Math.max(1, q.my - lh / 2)), w: lw, h: lh };
     const ra = charBox(q.a, [lr]); charBox(q.b, [lr, ra]);
-    const p = place('rpop', lr, [q.mx, q.my]);
-    if (edit) p.append(rte('rpt', 'Title', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }));
-    else { if (r.t) p.appendChild(rich(mk('div', 'rpt'), r.t)); p.appendChild(bl('rpn', r.n || '')); }
-    sq.appendChild(p);
+    const p = place('rpop', lr, [q.mx, q.my]); // the connection's paragraph opens right over its link mark
+    p.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); sq.appendChild(p);
   } else if (rc != null) charBox(at(rc), []);
   bd.appendChild(sq); el.append(hd, bd);
   // the strip: every connection's text, side by side (opens with the arrow); the mouse wheel / trackpad scrolls it sideways
@@ -390,9 +390,7 @@ function relCard(el, c, S, o) {
   const strip = mk('div', 'rstrip');
   R.forEach((r, i) => {
     if (!ok(r)) return; const k = mk('div', 'rcn'); k.appendChild(chips(r));
-    if (edit) k.append(rte('rpt', 'Title', r.t, false, v => { r.t = v; say(); }), rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }));
-    else { if (r.t) k.appendChild(rich(mk('div', 'rpt'), r.t)); k.appendChild(bl('rpn', r.n || '')); }
-    strip.appendChild(k);
+    k.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); strip.appendChild(k);
   });
   strip.addEventListener('wheel', e => { strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; e.preventDefault(); e.stopPropagation(); }, { passive: false });
   if (strip.childNodes.length) el.appendChild(wrap(strip));
