@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pro sayings · Storyboard Table</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400..700;1,400..700&family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Comic+Neue:ital,wght@0,400;0,700;1,400;1,700&family=MedievalSharp&display=swap">
+<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="stylesheet" href="css/projects.css">
+<style>
+#sw{max-width:640px;margin:0 auto;padding:20px 14px}
+#sw textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #dadce0;border-radius:8px;font:inherit}
+#sw ul{list-style:none;padding:0}
+#sw li{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:6px 0;padding:8px 12px;border-radius:8px;background:#fff;color:#202124;overflow-wrap:anywhere}
+</style>
+</head>
+<body class="pj">
+<div id="tb">
+  <b id="ttl">Pro sayings</b>
+  <a href="projects.html">Projects</a>
+  <div id="rt"><span id="who"></span><button id="lo" hidden>Log out</button></div>
+</div>
+<main id="sw">
+  <div id="pe" role="alert"></div>
+  <div id="ed" hidden>
+    <p>The Pro popup shows 3 of these, picked at random. Add one per line (200 characters each at most).</p>
+    <textarea id="new" rows="4" aria-label="New sayings"></textarea>
+    <p><button id="add">Add to list</button> <span id="count"></span></p>
+    <ul id="list"></ul>
+  </div>
+</main>
+<div id="auth" hidden>
+  <form id="af">
+    <h2>Storyboard Table</h2>
+    <input id="au" autocomplete="username" placeholder="Username" maxlength="24" autocapitalize="none" spellcheck="false">
+    <input id="ap" type="password" autocomplete="current-password" placeholder="Password">
+    <div id="ae" role="alert"></div>
+    <div class="row"><button type="submit" class="pri">Log in</button><button type="button" id="asu">Create account</button></div>
+    <button type="button" id="ax" class="lnk" hidden>Close</button>
+  </form>
+</div>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>
