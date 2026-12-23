@@ -1,4 +1,4 @@
-import { T, DEF, FONTS } from './consts.js?v=24';
+import { T, DEF, FONTS } from './consts.js?v=25';
 
 const FMT = 'storyboard-table', hex = /^#[0-9a-f]{6}$/i, TY = ['scene', 'song', 'sketch', 'marker', 'mark', 'context', 'chars', 'toc', 'lyric', 'rel'];
 const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v)) ? +v : d;

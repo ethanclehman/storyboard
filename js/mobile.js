@@ -1,9 +1,9 @@
-import { T, FONTS, bgLoad, mk } from './consts.js?v=24';
-import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=24';
+import { T, FONTS, bgLoad, mk } from './consts.js?v=25';
+import { norm, cls, paintEl, ro, setOpen, dropOrphans, hasMore } from './cards.js?v=25';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
-import { initComments } from './comments.js?v=24';
-import { exportStory } from './io.js?v=24';
+import { initComments } from './comments.js?v=25';
+import { exportStory } from './io.js?v=25';
 
 /* Touch-first board: pinch + two-finger pan, one-finger pan, tap an object or empty spot to comment. */
 const $ = s => document.querySelector(s), vp = $('#vp'), world = $('#world'), MINZ = .1, MAXZ = 3;
