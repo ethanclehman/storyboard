@@ -305,15 +305,68 @@ function chEntry(S, c, name, create, g) { // a character's role + paragraph: fro
   if (k) { let h = arr(k.list).find(x => lc(x.n) === lc(name)); if (!h && create) { h = { n: name, g: g || 'm', h: '', t: '' }; k.list.push(h); } return h || null; }
   c.cn = c.cn || {}; const key = lc(name); if (!c.cn[key] && create) c.cn[key] = { h: '', t: '' }; return c.cn[key] || null;
 }
+export function renameChar(S, from, to) { // the character chart, scene/song casts and every wheel; false if the new name is someone else's
+  to = String(to || '').trim().slice(0, 60); const old = lc(from), key = lc(to);
+  if (!to || to === from) return false;
+  if (key !== old && S.cards.some(c => (c.type === 'rel' ? ringNames(S, c, true) : arr(c.type === 'chars' ? c.list : c.chars)).some(h => lc(h.n) === key))) { alert('There is already a character called ' + to + '.'); return false; }
+  const is = v => lc(v) === old, ren = h => { if (is(h.n)) h.n = to; };
+  S.cards.forEach(c => {
+    arr(c.list).forEach(ren); arr(c.chars).forEach(ren);
+    if (c.type !== 'rel') return;
+    arr(c.rels).forEach(r => { if (is(r.a)) r.a = to; if (is(r.b)) r.b = to; });
+    c.hide = arr(c.hide).map(n => is(n) ? to : n); c.order = arr(c.order).map(n => is(n) ? key : n);
+    if (c.cn && c.cn[old] && key !== old) { c.cn[key] = c.cn[old]; delete c.cn[old]; }
+  });
+  return true;
+}
+function nameEdit(el, box, name) { // a small text field laid right over the name
+  const st = el._rel, r = box.getBoundingClientRect(), cs = getComputedStyle(box), z = r.width / box.offsetWidth || 1, i = mk('input', 'rename'), w = Math.max(r.width, 120);
+  i.value = name; i.maxLength = 60; i.setAttribute('aria-label', 'Character name');
+  i.style.cssText = `left:${Math.max(4, Math.min(innerWidth - w - 4, r.left + (r.width - w) / 2))}px;top:${r.top + r.height / 2 - 15}px;width:${w}px;font-size:${Math.max(13, parseFloat(cs.fontSize) * z)}px`;
+  let done = false;
+  const end = keep => { if (done) return; done = true; const to = i.value.trim(); i.remove(); if (keep && to && to !== name) { el._rs = el._rc = null; st.o.rename(name, to); } };
+  i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); };
+  i.onblur = () => end(true);
+  document.body.appendChild(i); i.focus(); i.select();
+}
+// move the names to these angles, taking the lines and link marks with them
+function wheelDraw(sq, names, angles) {
+  const pt = angles.map(a => [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]), ends = x => x.dataset.ends.split(' ').map(t => pt[+t.slice(1)]);
+  names.forEach((p, i) => { p.style.left = pt[i][0] + '%'; p.style.top = pt[i][1] + '%'; });
+  sq.querySelectorAll('line').forEach(l => { const [p, q] = ends(l); l.setAttribute('x1', p[0]); l.setAttribute('y1', p[1]); l.setAttribute('x2', q[0]); l.setAttribute('y2', q[1]); });
+  sq.querySelectorAll('.rk').forEach(k => { const [p, q] = ends(k); k.style.left = (p[0] + q[0]) / 2 + '%'; k.style.top = (p[1] + q[1]) / 2 + '%'; k.style.setProperty('--a', Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI + 'deg'); });
+}
+function wheelStill(el, sq) { // put the open boxes away before anything on the wheel moves
+  if (el._ro) el._ro.disconnect(); el._rs = el._rc = null;
+  sq.querySelectorAll('.rpop,.rcb').forEach(b => b.remove()); sq.querySelectorAll('.on,.hv').forEach(x => x.classList.remove('on', 'hv'));
+  sq.classList.remove('dim'); sq.classList.add('moving');
+}
+function follow(move, up) { // watch the pointer until it lifts
+  const end = e => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); up(e); };
+  addEventListener('pointermove', move, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+}
+// drag the white part: the whole wheel turns with the pointer
+function relSpin(el, e) {
+  const sq = el.querySelector('.rgs'), names = [...sq.querySelectorAll('.rn')], n = names.length; if (!n) return;
+  const r = sq.getBoundingClientRect(), angle = m => Math.atan2(m.clientY - r.top - r.height / 2, m.clientX - r.left - r.width / 2);
+  const st = el._rel, from = st.c.rot || 0, a0 = angle(e); let on = false, rot = from;
+  follow(m => {
+    if (!on) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) <= 6) return; on = el._moved = true; wheelStill(el, sq); el.classList.add('spin'); }
+    rot = from + angle(m) - a0; wheelDraw(sq, names, names.map((_, i) => -Math.PI / 2 + rot + i * 2 * Math.PI / n));
+  }, () => {
+    if (!on) return; el.classList.remove('spin'); st.c.rot = Math.atan2(Math.sin(rot), Math.cos(rot));
+    if (st.o.edit && st.o.relChange) st.o.relChange(st.c); st.redo();
+  });
+}
 const NS = 'http://www.w3.org/2000/svg', svgEl = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
 // the chain-link mark: two facing 3/4 ovals, split in the middle, joined by a bar (the white fill hides the line underneath)
-const LINK = back => '<svg viewBox="0 0 32 14" aria-hidden="true">' + (back ? '<rect x="3" y="2" width="26" height="10" rx="5"/>' : '') + '<path d="M13 2H8a5 5 0 0 0 0 10h5M19 2h5a5 5 0 0 1 0 10h-5M11 7h10"/></svg>';
+const LINK = back => '<svg viewBox="0 0 28 14" aria-hidden="true">' + (back ? '<rect x="3" y="2" width="22" height="10" rx="5"/>' : '') + '<path d="M11 2H8a5 5 0 0 0 0 10h3M17 2h3a5 5 0 0 1 0 10h-3M9 7h10"/></svg>';
 const relOpen = el => el._rs != null || el._rc != null;
 function closeRel(el) { // the boxes shrink back into the knot / names, then go
   if (!relOpen(el)) return; el._rs = el._rc = null; el.classList.add('rclosing');
   setTimeout(() => { el.classList.remove('rclosing'); if (el._rel && !relOpen(el)) el._rel.redo(); }, 170);
 }
-document.addEventListener('pointerdown', e => { document.querySelectorAll('.card.rel').forEach(el => { if (relOpen(el) && !el.contains(e.target)) closeRel(el); }); }, true);
+document.addEventListener('pointerdown', e => { if (e.target.closest('input.rename')) return; document.querySelectorAll('.card.rel').forEach(el => { if (relOpen(el) && !el.contains(e.target)) closeRel(el); }); }, true);
 export function relRemove(el, nm) { // take a character out of this box (asks first if it has connections here)
   const st = el._rel, c = st.c, hit = arr(c.rels).filter(r => lc(r.a) === lc(nm) || lc(r.b) === lc(nm));
   if (hit.length && !confirm('Remove ' + nm + ' from this box? Its ' + hit.length + ' connection' + (hit.length > 1 ? 's' : '') + ' here will be deleted too.')) return;
@@ -322,19 +375,13 @@ export function relRemove(el, nm) { // take a character out of this box (asks fi
 export function relShow(el, sel, name) { el.classList.remove('rclosing'); el._rs = sel; el._rc = name; el._rel.redo(); } // open a connection (index) or a character (name)
 // drag a name around the circle: the others slide out of its way, lines and marks following
 function relDrag(el, e, pill) {
-  const sq = pill.parentElement, names = [...sq.querySelectorAll('.rn')], n = names.length, me = names.indexOf(pill), step = 2 * Math.PI / n, ang = i => -Math.PI / 2 + i * step;
+  const sq = pill.parentElement, names = [...sq.querySelectorAll('.rn')], n = names.length, me = names.indexOf(pill), step = 2 * Math.PI / n, rot = el._rel.c.rot || 0, ang = i => -Math.PI / 2 + rot + i * step;
   const cur = names.map((_, i) => ang(i)), goal = cur.slice(), order = names.map((_, i) => i), x0 = e.clientX, y0 = e.clientY;
   let on = false, done = false, raf = 0, last = 0;
-  const draw = () => {
-    const pt = cur.map(a => [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]), ends = x => x.dataset.ends.split(' ').map(t => pt[+t.slice(1)]);
-    names.forEach((p, i) => { p.style.left = pt[i][0] + '%'; p.style.top = pt[i][1] + '%'; });
-    sq.querySelectorAll('line').forEach(l => { const [p, q] = ends(l); l.setAttribute('x1', p[0]); l.setAttribute('y1', p[1]); l.setAttribute('x2', q[0]); l.setAttribute('y2', q[1]); });
-    sq.querySelectorAll('.rk').forEach(k => { const [p, q] = ends(k); k.style.left = (p[0] + q[0]) / 2 + '%'; k.style.top = (p[1] + q[1]) / 2 + '%'; k.style.setProperty('--a', Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI + 'deg'); });
-  };
   const tick = t => {
     const f = 1 - Math.exp(-Math.min(50, t - last || 16) / 80); last = t; let moving = false;
     cur.forEach((a, i) => { const d = Math.atan2(Math.sin(goal[i] - a), Math.cos(goal[i] - a)); if (Math.abs(d) > .002) { cur[i] = a + d * (i === me && !done ? 1 : f); moving = true; } else cur[i] = goal[i]; });
-    draw();
+    wheelDraw(sq, names, cur);
     if (moving) { raf = requestAnimationFrame(tick); return; }
     raf = 0; if (!done || !sq.isConnected) return;
     const st = el._rel, c = st.c, list = order.map(i => lc(names[i].dataset.n));
@@ -345,31 +392,35 @@ function relDrag(el, e, pill) {
   const move = m => {
     if (!on) {
       if (Math.hypot(m.clientX - x0, m.clientY - y0) <= 6) return;
-      on = el._moved = true; if (el._ro) el._ro.disconnect(); el._rs = el._rc = null;
-      sq.querySelectorAll('.rpop,.rcb').forEach(b => b.remove()); sq.querySelectorAll('.on,.hv').forEach(x => x.classList.remove('on', 'hv'));
-      sq.classList.remove('dim'); sq.classList.add('moving'); pill.classList.add('held');
+      on = el._moved = true; wheelStill(el, sq); pill.classList.add('held');
     }
     const r = sq.getBoundingClientRect(), a = Math.atan2(m.clientY - r.top - r.height / 2, m.clientX - r.left - r.width / 2);
-    const slot = ((Math.round((a + Math.PI / 2) / step) % n) + n) % n;
+    const slot = ((Math.round((a + Math.PI / 2 - rot) / step) % n) + n) % n;
     order.splice(order.indexOf(me), 1); order.splice(slot, 0, me); order.forEach((i, at) => { goal[i] = ang(at); }); goal[me] = a; run();
   };
-  const up = () => {
-    ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => removeEventListener(t, i ? up : move, true));
-    if (!on) return; done = true; pill.classList.remove('held'); goal[me] = ang(order.indexOf(me)); run();
-  };
-  addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+  follow(move, () => { if (!on) return; done = true; pill.classList.remove('held'); goal[me] = ang(order.indexOf(me)); run(); });
 }
 function relWire(el) { // taps: a knot/line or a name opens its boxes; the ✕ removes a name; a tap anywhere else lets go
-  if (el._relw) return; el._relw = 1; let d0 = null;
+  if (el._relw) return; el._relw = 1; let d0 = null, last = null;
   el.addEventListener('pointerdown', e => {
     d0 = [e.clientX, e.clientY]; el._moved = false;
+    const st = el._rel; if (!st || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0) || e.shiftKey || e.ctrlKey || e.metaKey) return;
+    if (e.pointerType === 'touch' && !st.o.edit) return; // on phones a swipe pans the board
     const p = e.target.closest('.rn');
-    if (p && el._rel && el._rel.o.edit && !e.target.closest('.rx') && !document.body.classList.contains('cmode') && (e.pointerType === 'touch' || e.button === 0) && !(e.shiftKey || e.ctrlKey || e.metaKey)) relDrag(el, e, p);
+    if (p) { if (st.o.edit && !e.target.closest('.rx')) relDrag(el, e, p); }
+    else if (e.target.closest('.bd') && !e.target.closest('.rk,.rpop,.rcb,.rz')) relSpin(el, e);
   });
   el.addEventListener('pointerup', e => {
     const st = el._rel; if (!st || el._moved || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 6 || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0)) return;
     const u = document.elementFromPoint(e.clientX, e.clientY), c = st.c;
     const x = u && u.closest('.rx'); if (x && st.o.edit) return relRemove(el, x.closest('.rn').dataset.n);
+    // A second click in the same spot renames. (The first click may have opened a box over the name, so go by where and when.)
+    if (last && e.timeStamp - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8) {
+      const { nm, bubble } = last, box = bubble ? [...el.querySelectorAll('.rn')].find(q => q.dataset.n === nm) : u && u.closest('.rcnm,.rchip'); last = null;
+      if (box) return nameEdit(el, box, nm);
+    }
+    const named = st.o.rename && u && u.closest('.rn,.rcnm,.rchip');
+    last = named ? { nm: named.dataset.n, bubble: named.classList.contains('rn'), t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
     const k = u && u.closest('[data-rl]'), p = u && u.closest('.rn');
     if (k) { const i = +k.dataset.rl; if (el._rs === i) closeRel(el); else { el._rs = i; el._rc = null; st.redo(); } return; }
     if (p) { const nm = p.dataset.n; if (el._rc === nm) closeRel(el); else { el._rc = nm; el._rs = null; st.redo(); } return; }
@@ -384,7 +435,7 @@ function relCard(el, c, S, o) {
   el.classList.toggle('nomore', !R.some(ok));
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), sq = mk('div', 'rgs'), svg = svgEl('svg', { class: 'rl', viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
   hd.appendChild(o.title || (c.title ? rt('tt', c.title) : mk('div', 'tt', '\u00a0')));
-  const pts = names.map((_, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]; });
+  const pts = names.map((_, i) => { const a = -Math.PI / 2 + (c.rot || 0) + i * 2 * Math.PI / n; return [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]; });
   let sel = el._rs == null ? -1 : el._rs, rc = el._rc == null ? null : el._rc;
   if (sel >= R.length || (sel >= 0 && !ok(R[sel]))) sel = el._rs = -1; if (rc != null && at(rc) < 0) rc = el._rc = null; if (sel >= 0) rc = el._rc = null;
   const lit = new Set(), L = [];
@@ -415,7 +466,7 @@ function relCard(el, c, S, o) {
   const place = (cls, anc, mid) => { const b = mk('div', cls); boxes.push({ b, anc, mid }); return b; };
   const charBox = i => {
     const g = names[i], ent = chEntry(S, c, g.n, false) || {}, b = place('rcb', pts[i]), wr = v => { chEntry(S, c, g.n, true, g.g).t = v; say(); };
-    b.dataset.n = g.n; b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('div', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b);
+    b.dataset.n = g.n; b.style.setProperty('--cc', GC[g.g]); const head = mk('div', 'rcnm', g.n); head.dataset.n = g.n; b.appendChild(head); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b);
   };
   if (sel >= 0) {
     const q = L.find(z => z.i === sel), r = R[sel];
@@ -447,16 +498,17 @@ function relCard(el, c, S, o) {
   el._ro = new ResizeObserver(layout); [sq, ...boxes.map(o => o.b)].forEach(x => el._ro.observe(x));
   bd.appendChild(sq); el.append(hd, bd);
   // the strip: every connection's text, side by side (opens with the arrow); the mouse wheel / trackpad scrolls it sideways
-  const chips = r => { const w = mk('div', 'rcc'); [r.a, r.b].forEach((nm, j) => { if (j) { const d = mk('span', 'rdash'); d.innerHTML = LINK(); w.appendChild(d); } const h = names[at(nm)], p = mk('span', 'rchip', nm); p.style.background = GC[h ? h.g : 'm']; w.appendChild(p); }); return w; };
+  const chips = r => { const w = mk('div', 'rcc'); [r.a, r.b].forEach((nm, j) => { if (j) { const d = mk('span', 'rdash'); d.innerHTML = LINK(); w.appendChild(d); } const h = names[at(nm)], p = mk('span', 'rchip', nm); p.dataset.n = nm; p.style.background = GC[h ? h.g : 'm']; w.appendChild(p); }); return w; };
   const strip = mk('div', 'rstrip');
   R.forEach((r, i) => {
     if (!ok(r)) return; const k = mk('div', 'rcn'); k.appendChild(chips(r));
     k.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); strip.appendChild(k);
   });
   strip.addEventListener('wheel', e => {
-    e.stopPropagation(); const k = e.target.closest('.rcn'), dy = e.deltaY;
-    if (k && Math.abs(dy) > Math.abs(e.deltaX) && (dy > 0 ? k.scrollTop + k.clientHeight < k.scrollHeight - 1 : k.scrollTop > 0)) return;
-    strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(dy) ? e.deltaX : dy; e.preventDefault();
+    if (e.ctrlKey) return; // pinch / ctrl-wheel still zooms the board
+    e.stopPropagation(); const k = e.target.closest('.rcn'), unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? strip.clientWidth : 1, dy = e.deltaY * unit, dx = e.deltaX * unit;
+    if (k && Math.abs(dy) > Math.abs(dx) && (dy > 0 ? k.scrollTop + k.clientHeight < k.scrollHeight - 1 : k.scrollTop > 0)) return;
+    strip.scrollLeft += Math.abs(dx) > Math.abs(dy) ? dx : dy; e.preventDefault();
   }, { passive: false });
   strip.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('[contenteditable]') || e.offsetY > e.target.clientHeight) return; // (touch scrolls by itself; leave typing and scrollbars alone)

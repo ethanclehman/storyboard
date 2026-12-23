@@ -55,6 +55,7 @@ async function boot() {
   try { me = await db.getUser(); } catch (e) { me = null; }
   if (!me) { showAuth(boot); return; }
   $('#who').textContent = db.username(me); $('#lo').hidden = false;
+  db.isAdmin(me.id).then(yes => { $('#adm').hidden = !yes; }).catch(() => {});
   run(refresh);
 }
 boot();

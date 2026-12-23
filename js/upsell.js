@@ -2,6 +2,19 @@
    so the main app files stay clean. Pages just load it with:  <script type="module" src="js/upsell.js"></script>
    It shows once, about 5 seconds after the page loads, and closes with the ✕, the Esc key, clicking outside it, or the button. */
 
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+// three sayings picked at random from the list on admin.html; the stock lines fill any gap (empty list, offline, not set up yet)
+const STOCK = ['No more annoying pop ups like this one', 'AI does everything for you', 'Share your work online with strangers in India'];
+let sayings = [];
+fetch(SUPABASE_URL + '/rest/v1/sayings?select=text&limit=1000', { headers: { apikey: SUPABASE_ANON_KEY } })
+  .then(r => r.ok ? r.json() : []).then(rows => { sayings = rows.map(r => r.text); }).catch(() => {});
+function pick3() {
+  const a = sayings.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.concat(STOCK).slice(0, 3);
+}
+
 const DELAY = 5000; // ms after load
 const FANCY = !matchMedia('(prefers-reduced-motion: reduce)').matches; // everything just appears at once if motion is turned off
 
@@ -38,9 +51,6 @@ const HTML = `
   <div class="up-body">
     <p class="up-sub">Pro Features:</p>
     <ul>
-      <li>⭐ No more annoying pop ups like this one</li>
-      <li>⭐ AI does everything for you</li>
-      <li>⭐ Share your work online with strangers in India</li>
     </ul>
     <div class="up-only">Only</div>
     <div class="up-price" aria-label="999 dollars and 99 cents per week">
@@ -55,6 +65,7 @@ function show() {
   if (document.getElementById('upsell')) return;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const ov = document.createElement('div'); ov.id = 'upsell'; ov.innerHTML = HTML; document.body.appendChild(ov);
+  pick3().forEach(t => { const li = document.createElement('li'); li.textContent = '⭐ ' + t; ov.querySelector('ul').appendChild(li); });
   const price = ov.querySelectorAll('.up-price>span:not(.up-d)'), timers = [];
   const close = () => { timers.forEach(clearTimeout); document.removeEventListener('keydown', key, true); ov.classList.remove('on'); setTimeout(() => { ov.remove(); st.remove(); }, 300); };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };

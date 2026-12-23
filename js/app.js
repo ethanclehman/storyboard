@@ -1,5 +1,5 @@
 import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=25';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames, relRemove, relShow } from './cards.js?v=25';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames, relRemove, relShow, renameChar } from './cards.js?v=25';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
 import { initComments } from './comments.js?v=25';
@@ -91,7 +91,7 @@ function addEl(c) {
   el.style.cssText = `left:${c.x}px;top:${c.y}px;z-index:${c.z || 1}`; els[c.id] = el; build(el, c); world.appendChild(el);
   el.addEventListener('pointerdown', () => { c.z = ++zTop; el.style.zIndex = c.z; });
   if (sel.has(c.id)) el.classList.add('sel');
-  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz,.rstrip,[contenteditable]')) setEd(c.id); });
+  el.addEventListener('dblclick', e => { clearTimeout(clickT); if (!RO && c.type !== 'lyric' && (c.type !== 'rel' || e.target.closest('.hd')) && !e.target.closest('input,textarea,select,canvas,button,.dot,.rz,.rgs,.rstrip,[contenteditable]')) setEd(c.id); });
   return el;
 }
 function morph(c, fn) {
@@ -129,7 +129,7 @@ function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' 
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
   if (c.type === 'marker') return buildMark(el, c, E);
-  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), relChange: rc => { save('r' + rc.id); const k = S.cards.find(x => x.type === 'chars'); if (k && els[k.id] && ed !== k.id) build(els[k.id], k); }, after: (e2, c2) => { const b = e2.querySelector('.bd'); if (c2.type === 'rel' && !RO && b) b.appendChild(resizer(e2, c2)); } };
+  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), rename: (from, to) => { if (!renameChar(S, from, to)) return build(el, c); S.cards.forEach(x => { if (['chars', 'scene', 'song', 'rel'].includes(x.type)) build(els[x.id], x); }); links(); save(); }, relChange: rc => { save('r' + rc.id); const k = S.cards.find(x => x.type === 'chars'); if (k && els[k.id] && ed !== k.id) build(els[k.id], k); }, after: (e2, c2) => { const b = e2.querySelector('.bd'); if (c2.type === 'rel' && !RO && b) b.appendChild(resizer(e2, c2)); } };
   if (E && c.type !== 'lyric') {
     o.title = rte('tt', 'Title', c.title, false, v => { c.title = v; save('t' + c.id); });
     if (c.type === 'sketch') o.pic = drawer(c);
@@ -255,7 +255,7 @@ function drag(el, c) { // left button only: right and middle always drag the boa
     if (e.shiftKey || e.ctrlKey || e.metaKey) { const n = new Set(sel); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); setSel(n); return; }
     if (!sel.has(c.id)) setSel(new Set());
     const ids = sel.size > 1 ? [...sel] : c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id], hit = e.target;
-    const fixed = !!e.target.closest('.rgs'); // dragging on the relationship wheel never moves the card
+    const fixed = !!e.target.closest('.card.rel .bd'); // dragging on the relationship wheel never moves the card
     el.setPointerCapture(e.pointerId); const G = ids.map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
     el.onpointermove = m => {
       const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;

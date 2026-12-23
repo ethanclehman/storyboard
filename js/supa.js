@@ -42,3 +42,9 @@ export const ownerName = id => sb.rpc('story_owner', { sid: id }).then(ck);
 export const listComments = id => sb.from('comments').select('*').eq('story_id', id).order('created_at', { ascending: true }).then(ck);
 export const addComment = (story_id, author_name, body, a = {}) => sb.from('comments').insert({ story_id, author_name, body, card: a.card || null, ax: a.ax ?? null, ay: a.ay ?? null, ...(a.parent ? { parent: a.parent } : {}) }).then(ck);
 export const deleteComment = id => sb.from('comments').delete().eq('id', id).then(ck);
+
+/* sayings for the Pro popup: anyone can read them, only site admins can change them (enforced by supabase/migration_sayings.sql) */
+export const isAdmin = uid => sb.from('site_admins').select('user_id').eq('user_id', uid).then(({ data }) => !!(data && data.length));
+export const listSayings = () => sb.from('sayings').select('id,text').order('id').then(ck);
+export const addSayings = list => sb.from('sayings').insert(list.map(text => ({ text }))).then(ck);
+export const deleteSaying = id => sb.from('sayings').delete().eq('id', id).select('id').then(ck).then(r => { if (!r.length) throw new Error('Not deleted'); });
