@@ -1,5 +1,5 @@
 import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=25';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames } from './cards.js?v=25';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames, relRemove, relShow } from './cards.js?v=25';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
 import { initComments } from './comments.js?v=25';
@@ -255,13 +255,15 @@ function drag(el, c) { // left button only: right and middle always drag the boa
     if (e.shiftKey || e.ctrlKey || e.metaKey) { const n = new Set(sel); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); setSel(n); return; }
     if (!sel.has(c.id)) setSel(new Set());
     const ids = sel.size > 1 ? [...sel] : c.type === 'marker' && e.altKey ? [...grp(c.id)] : [c.id], hit = e.target;
+    const fixed = !!e.target.closest('.rgs'); // dragging on the relationship wheel never moves the card
     el.setPointerCapture(e.pointerId); const G = ids.map(id => { const m = D(id); return [m, m.x, m.y]; }); let mv = false;
     el.onpointermove = m => {
       const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;
-      if (!mv) { if (Math.hypot(dx, dy) < 5) return; mv = true; el.classList.add('drag'); hide(); }
+      if (!mv) { if (Math.hypot(dx, dy) < 5) return; mv = true; hide(); if (!fixed) el.classList.add('drag'); }
+      if (fixed) return;
       G.forEach(([k, x, y]) => { k.x = Math.round(x + dx / S.z); k.y = Math.round(y + dy / S.z); const q = els[k.id]; q.style.left = k.x + 'px'; q.style.top = k.y + 'px'; }); links();
     };
-    el.onpointerup = el.onpointercancel = ev => { el.classList.remove('drag'); el.onpointermove = el.onpointerup = el.onpointercancel = null; if (mv) return save(); if (ev.type === 'pointerup') clickCard(c, hit); };
+    el.onpointerup = el.onpointercancel = ev => { el.classList.remove('drag'); el.onpointermove = el.onpointerup = el.onpointercancel = null; if (mv) return fixed ? undefined : save(); if (ev.type === 'pointerup') clickCard(c, hit); };
   };
 }
 /* ---------- markers + links ---------- */
@@ -359,9 +361,28 @@ function menu(x, y, items) {
   });
   cm.style.display = 'block'; cm.style.left = Math.max(4, Math.min(x, innerWidth - cm.offsetWidth - 8)) + 'px'; cm.style.top = Math.max(4, Math.min(y, innerHeight - cm.offsetHeight - 8)) + 'px';
 }
+function wheelMenu(x, y, t) { // right-click inside the relationship wheel: characters and connections only
+  const card = t.closest('.card.rel'), c = D(card.dataset.id), names = ringNames(S, c).map(h => h.n), same = (p, q) => p.toLowerCase() === q.toLowerCase();
+  const find = (a, b) => c.rels.findIndex(r => (same(r.a, a) && same(r.b, b)) || (same(r.a, b) && same(r.b, a)));
+  const change = () => { card._rs = card._rc = null; build(card, c); save(); };
+  const connect = (a, b) => { c.rels.push({ a, b, t: '', n: '' }); save(); relShow(card, c.rels.length - 1, null); };
+  const pick = (title, list) => menu(x, y, list.length ? list : [{ l: title, f: () => {} }]);
+  const line = t.closest('[data-rl]'), pop = t.closest('.rpop'), who = t.closest('.rn,.rcb');
+  if (line || pop) {
+    const i = +(line ? line.dataset.rl : pop.dataset.i);
+    return menu(x, y, [{ l: 'Edit connection', f: () => relShow(card, i, null) }, { l: 'Remove connection', danger: 1, f: () => { c.rels.splice(i, 1); change(); } }]);
+  }
+  if (who) {
+    const a = who.dataset.n, others = names.filter(b => !same(a, b));
+    return menu(x, y, [{ l: 'Edit ' + a, f: () => relShow(card, null, a) },
+      ...others.filter(b => find(a, b) < 0).map(b => ({ l: 'Connect to ' + b, f: () => connect(a, b) })),
+      ...others.filter(b => find(a, b) >= 0).map(b => ({ l: 'Disconnect from ' + b, f: () => { c.rels.splice(find(a, b), 1); change(); } })),
+      '-', { l: 'Remove ' + a, danger: 1, f: () => relRemove(card, a) }]);
+  }
+  pick('All characters are shown', missingNames(S, c).map(h => ({ l: 'Add ' + h.n, f: () => { c.hide = c.hide.filter(n => !same(n, h.n)); change(); } })));
+}
 function ctx(x, y, t) {
-  const rk = t && t.closest && t.closest('.rk'); // right-click a link mark
-  if (rk && !RO) { const card = rk.closest('.card.rel'), c = D(card.dataset.id), k = +rk.dataset.rl; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { c.rels.splice(k, 1); card._rs = null; build(card, c); save(); } }]); }
+  if (!RO && t && t.closest && t.closest('.rgs')) return wheelMenu(x, y, t);
   if (RO || !t.closest || t.closest('.dot')) return;
   const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.marker');
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
@@ -443,7 +464,7 @@ function relDraw(e, rn) { // right-drag from one name to another draws a relatio
     const t = svg && m.type === 'pointerup' && tgt(m); if (!t) return;
     const a = rn.dataset.n, b2 = t.dataset.n, same = (p, q) => p.toLowerCase() === q.toLowerCase();
     if (c.rels.some(r => (same(r.a, a) && same(r.b, b2)) || (same(r.a, b2) && same(r.b, a)))) return;
-    c.rels.push({ a, b: b2, t: '', n: '' }); card._rs = null; save(); build(card, c); const l = card.querySelectorAll('.rlb .rte'); if (l.length) l[l.length - 1].focus(); // a fresh text box in the middle of the line
+    c.rels.push({ a, b: b2, t: '', n: '' }); save(); relShow(card, c.rels.length - 1, null); // its text box opens on the line
   };
 }
 function marquee(e) { // right-drag (anywhere) draws the blue square; a right click that doesn't move still opens the menu

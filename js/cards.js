@@ -296,7 +296,8 @@ export function ringNames(S, c, all) {
   S.cards.forEach(x => { if (x.type === 'chars') arr(x.list).forEach(h => add(h.n, h.g)); });
   S.cards.forEach(x => { if (x.type === 'scene' || x.type === 'song') arr(x.chars).forEach(h => add(h.n, h.g)); });
   arr(c.rels).forEach(r => { add(r.a); add(r.b); });
-  const hid = arr(c.hide).map(lc); return [...seen.values()].filter(h => all || !hid.includes(lc(h.n)));
+  const hid = arr(c.hide).map(lc), ord = arr(c.order), pos = h => { const i = ord.indexOf(lc(h.n)); return i < 0 ? ord.length : i; }; // c.order: the circle as it was last arranged by dragging
+  return [...seen.values()].filter(h => all || !hid.includes(lc(h.n))).sort((a, b) => pos(a) - pos(b));
 }
 export const missingNames = (S, c) => { const hid = arr(c.hide).map(lc); return ringNames(S, c, true).filter(h => hid.includes(lc(h.n))); };
 function chEntry(S, c, name, create, g) { // a character's role + paragraph: from the character chart when there is one, otherwise kept in the grid itself
@@ -306,24 +307,69 @@ function chEntry(S, c, name, create, g) { // a character's role + paragraph: fro
 }
 const NS = 'http://www.w3.org/2000/svg', svgEl = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
 // the chain-link mark: two facing 3/4 ovals, split in the middle, joined by a bar (the white fill hides the line underneath)
-const LINK = back => '<svg viewBox="0 0 40 20" aria-hidden="true">' + (back ? '<rect x="2" y="2" width="36" height="16" rx="8"/>' : '') + '<path d="M16 2H10a8 8 0 0 0 0 16h6M24 2h6a8 8 0 0 1 0 16h-6M13 10h14"/></svg>';
+const LINK = back => '<svg viewBox="0 0 32 14" aria-hidden="true">' + (back ? '<rect x="3" y="2" width="26" height="10" rx="5"/>' : '') + '<path d="M13 2H8a5 5 0 0 0 0 10h5M19 2h5a5 5 0 0 1 0 10h-5M11 7h10"/></svg>';
 const relOpen = el => el._rs != null || el._rc != null;
 function closeRel(el) { // the boxes shrink back into the knot / names, then go
   if (!relOpen(el)) return; el._rs = el._rc = null; el.classList.add('rclosing');
   setTimeout(() => { el.classList.remove('rclosing'); if (el._rel && !relOpen(el)) el._rel.redo(); }, 170);
 }
 document.addEventListener('pointerdown', e => { document.querySelectorAll('.card.rel').forEach(el => { if (relOpen(el) && !el.contains(e.target)) closeRel(el); }); }, true);
+export function relRemove(el, nm) { // take a character out of this box (asks first if it has connections here)
+  const st = el._rel, c = st.c, hit = arr(c.rels).filter(r => lc(r.a) === lc(nm) || lc(r.b) === lc(nm));
+  if (hit.length && !confirm('Remove ' + nm + ' from this box? Its ' + hit.length + ' connection' + (hit.length > 1 ? 's' : '') + ' here will be deleted too.')) return;
+  c.rels = arr(c.rels).filter(r => !hit.includes(r)); c.hide = arr(c.hide).concat(nm); el._rs = el._rc = null; st.o.relChange && st.o.relChange(c); st.redo();
+}
+export function relShow(el, sel, name) { el.classList.remove('rclosing'); el._rs = sel; el._rc = name; el._rel.redo(); } // open a connection (index) or a character (name)
+// drag a name around the circle: the others slide out of its way, lines and marks following
+function relDrag(el, e, pill) {
+  const sq = pill.parentElement, names = [...sq.querySelectorAll('.rn')], n = names.length, me = names.indexOf(pill), step = 2 * Math.PI / n, ang = i => -Math.PI / 2 + i * step;
+  const cur = names.map((_, i) => ang(i)), goal = cur.slice(), order = names.map((_, i) => i), x0 = e.clientX, y0 = e.clientY;
+  let on = false, done = false, raf = 0, last = 0;
+  const draw = () => {
+    const pt = cur.map(a => [50 + 38 * Math.cos(a), 50 + 38 * Math.sin(a)]), ends = x => x.dataset.ends.split(' ').map(t => pt[+t.slice(1)]);
+    names.forEach((p, i) => { p.style.left = pt[i][0] + '%'; p.style.top = pt[i][1] + '%'; });
+    sq.querySelectorAll('line').forEach(l => { const [p, q] = ends(l); l.setAttribute('x1', p[0]); l.setAttribute('y1', p[1]); l.setAttribute('x2', q[0]); l.setAttribute('y2', q[1]); });
+    sq.querySelectorAll('.rk').forEach(k => { const [p, q] = ends(k); k.style.left = (p[0] + q[0]) / 2 + '%'; k.style.top = (p[1] + q[1]) / 2 + '%'; k.style.setProperty('--a', Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI + 'deg'); });
+  };
+  const tick = t => {
+    const f = 1 - Math.exp(-Math.min(50, t - last || 16) / 80); last = t; let moving = false;
+    cur.forEach((a, i) => { const d = Math.atan2(Math.sin(goal[i] - a), Math.cos(goal[i] - a)); if (Math.abs(d) > .002) { cur[i] = a + d * (i === me && !done ? 1 : f); moving = true; } else cur[i] = goal[i]; });
+    draw();
+    if (moving) { raf = requestAnimationFrame(tick); return; }
+    raf = 0; if (!done || !sq.isConnected) return;
+    const st = el._rel, c = st.c, list = order.map(i => lc(names[i].dataset.n));
+    if (order.some((v, i) => v !== i)) { c.order = list; st.o.relChange && st.o.relChange(c); }
+    st.redo();
+  };
+  const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  const move = m => {
+    if (!on) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) <= 6) return;
+      on = el._moved = true; if (el._ro) el._ro.disconnect(); el._rs = el._rc = null;
+      sq.querySelectorAll('.rpop,.rcb').forEach(b => b.remove()); sq.querySelectorAll('.on,.hv').forEach(x => x.classList.remove('on', 'hv'));
+      sq.classList.remove('dim'); sq.classList.add('moving'); pill.classList.add('held');
+    }
+    const r = sq.getBoundingClientRect(), a = Math.atan2(m.clientY - r.top - r.height / 2, m.clientX - r.left - r.width / 2);
+    const slot = ((Math.round((a + Math.PI / 2) / step) % n) + n) % n;
+    order.splice(order.indexOf(me), 1); order.splice(slot, 0, me); order.forEach((i, at) => { goal[i] = ang(at); }); goal[me] = a; run();
+  };
+  const up = () => {
+    ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => removeEventListener(t, i ? up : move, true));
+    if (!on) return; done = true; pill.classList.remove('held'); goal[me] = ang(order.indexOf(me)); run();
+  };
+  addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+}
 function relWire(el) { // taps: a knot/line or a name opens its boxes; the ✕ removes a name; a tap anywhere else lets go
   if (el._relw) return; el._relw = 1; let d0 = null;
-  el.addEventListener('pointerdown', e => { d0 = [e.clientX, e.clientY]; });
+  el.addEventListener('pointerdown', e => {
+    d0 = [e.clientX, e.clientY]; el._moved = false;
+    const p = e.target.closest('.rn');
+    if (p && el._rel && el._rel.o.edit && !e.target.closest('.rx') && !document.body.classList.contains('cmode') && (e.pointerType === 'touch' || e.button === 0) && !(e.shiftKey || e.ctrlKey || e.metaKey)) relDrag(el, e, p);
+  });
   el.addEventListener('pointerup', e => {
-    const st = el._rel; if (!st || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 6 || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0)) return;
+    const st = el._rel; if (!st || el._moved || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 6 || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0)) return;
     const u = document.elementFromPoint(e.clientX, e.clientY), c = st.c;
-    const x = u && u.closest('.rx'); if (x && st.o.edit) { // delete a character from this box (asks first if it has connections here)
-      const nm = x.closest('.rn').dataset.n, hit = arr(c.rels).filter(r => lc(r.a) === lc(nm) || lc(r.b) === lc(nm));
-      if (hit.length && !confirm('Remove ' + nm + ' from this box? Its ' + hit.length + ' connection' + (hit.length > 1 ? 's' : '') + ' here will be deleted too.')) return;
-      c.rels = arr(c.rels).filter(r => !hit.includes(r)); c.hide = arr(c.hide).concat(nm); el._rs = el._rc = null; st.o.relChange && st.o.relChange(c); st.redo(); return;
-    }
+    const x = u && u.closest('.rx'); if (x && st.o.edit) return relRemove(el, x.closest('.rn').dataset.n);
     const k = u && u.closest('[data-rl]'), p = u && u.closest('.rn');
     if (k) { const i = +k.dataset.rl; if (el._rs === i) closeRel(el); else { el._rs = i; el._rc = null; st.redo(); } return; }
     if (p) { const nm = p.dataset.n; if (el._rc === nm) closeRel(el); else { el._rc = nm; el._rs = null; st.redo(); } return; }
@@ -353,6 +399,7 @@ function relCard(el, c, S, o) {
   sq.appendChild(svg); if (sel >= 0 || rc != null) sq.classList.add('dim');
   names.forEach((h, i) => { const p = mk('div', 'rn' + (lit.has(i) ? ' on' : ''), h.n); p.dataset.n = h.n; p.dataset.i = 'n' + i; p.style.cssText = `left:${pts[i][0]}%;top:${pts[i][1]}%;background:${GC[h.g]}`; if (edit) { const x = mk('span', 'rx', '×'); x.title = 'Remove from this box'; p.appendChild(x); } sq.appendChild(p); });
   L.forEach(q => { const k = mk('button', 'rk' + (q.i === sel ? ' on' : '')); k.type = 'button'; k.dataset.rl = q.i; k.dataset.ends = q.ends; k.setAttribute('aria-label', 'Connection: ' + R[q.i].a + ' and ' + R[q.i].b); k.style.cssText = `left:${q.mx}%;top:${q.my}%;--a:${q.ang}deg`; k.innerHTML = LINK(true); sq.appendChild(k); }); // the link mark, turned to lie along its line
+  if (rc != null) sq.querySelectorAll('.rv,.rk').forEach(x => x.classList.toggle('on', x.dataset.ends.split(' ').includes('n' + at(rc)))); // an open name lights its lines too
   // hover: a name lights its lines, a line / link mark lights both of its names
   const clr = () => sq.querySelectorAll('.hv').forEach(x => x.classList.remove('hv'));
   sq.addEventListener('mouseover', e => {
@@ -368,12 +415,12 @@ function relCard(el, c, S, o) {
   const place = (cls, anc, mid) => { const b = mk('div', cls); boxes.push({ b, anc, mid }); return b; };
   const charBox = i => {
     const g = names[i], ent = chEntry(S, c, g.n, false) || {}, b = place('rcb', pts[i]), wr = v => { chEntry(S, c, g.n, true, g.g).t = v; say(); };
-    b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('div', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b);
+    b.dataset.n = g.n; b.style.setProperty('--cc', GC[g.g]); b.appendChild(mk('div', 'rcnm', g.n)); b.appendChild(edit ? rte('rcp', 'Paragraph', ent.t, true, wr) : bl('rcp', ent.t || '')); sq.appendChild(b);
   };
   if (sel >= 0) {
     const q = L.find(z => z.i === sel), r = R[sel];
     const p = place('rpop', [q.mx, q.my], true); // the connection's paragraph opens right over its link mark
-    p.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); sq.appendChild(p);
+    p.dataset.i = sel; p.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); sq.appendChild(p);
     charBox(q.a); charBox(q.b);
   } else if (rc != null) charBox(at(rc));
   const hit = (a, b) => a.x < b.x + b.w + 1.5 && a.x + a.w + 1.5 > b.x && a.y < b.y + b.h + 1.5 && a.y + a.h + 1.5 > b.y;
@@ -406,7 +453,18 @@ function relCard(el, c, S, o) {
     if (!ok(r)) return; const k = mk('div', 'rcn'); k.appendChild(chips(r));
     k.appendChild(edit ? rte('rpn', 'Paragraph', r.n, true, v => { r.n = v; say(); }) : bl('rpn', r.n || '')); strip.appendChild(k);
   });
-  strip.addEventListener('wheel', e => { strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  strip.addEventListener('wheel', e => {
+    e.stopPropagation(); const k = e.target.closest('.rcn'), dy = e.deltaY;
+    if (k && Math.abs(dy) > Math.abs(e.deltaX) && (dy > 0 ? k.scrollTop + k.clientHeight < k.scrollHeight - 1 : k.scrollTop > 0)) return;
+    strip.scrollLeft += Math.abs(e.deltaX) > Math.abs(dy) ? e.deltaX : dy; e.preventDefault();
+  }, { passive: false });
+  strip.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('[contenteditable]') || e.offsetY > e.target.clientHeight) return; // (touch scrolls by itself; leave typing and scrollbars alone)
+    const x = e.clientX, from = strip.scrollLeft, z = strip.getBoundingClientRect().width / strip.offsetWidth || 1;
+    strip.setPointerCapture(e.pointerId); strip.classList.add('grab');
+    strip.onpointermove = m => { strip.scrollLeft = from - (m.clientX - x) / z; };
+    strip.onpointerup = strip.onpointercancel = () => { strip.classList.remove('grab'); strip.onpointermove = strip.onpointerup = strip.onpointercancel = null; };
+  });
   if (strip.childNodes.length) el.appendChild(wrap(strip));
   foot(el, c, strip.childNodes.length ? o : { ...o, ex: null });
 }
