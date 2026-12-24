@@ -53,7 +53,6 @@ function redo() { if (RO) return; flush(); if (!redoH.length) return; hist.push(
 function sure(b, fn) { let t; const o = b.textContent; b.onclick = () => { if (b.dataset.arm) { clearTimeout(t); delete b.dataset.arm; b.textContent = o; fn(); return; } b.dataset.arm = 1; b.textContent = 'Sure?'; t = setTimeout(() => { delete b.dataset.arm; b.textContent = o; }, 2500); }; }
 
 /* ---------- stories ---------- */
-function fillSel() { const s = $('#stories'); s.innerHTML = ''; stories.forEach(o => { const p = mk('option', 0, o.name || 'Untitled'); p.value = o.id; s.appendChild(p); }); s.value = cur; }
 async function mkStory() { const r = await db.createStory('Untitled story', blank()); stories.unshift({ id: r.id, name: r.name }); await openStory(r.id); }
 async function openStory(id) {
   const row = await db.loadStory(id);
@@ -62,9 +61,9 @@ async function openStory(id) {
   S = row.data && row.data.cards ? row.data : blank();
   norm(S); dropOrphans(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
-  resetHist(); nm.value = meta.name; $('#theme').value = S.bg; $('#font').value = S.font; syncDots(); msg(''); bg(); render();
+  resetHist(); nm.value = meta.name; msg(''); bg(); render();
   if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
-  if (!RO) { fillSel(); try { localStorage.setItem('sb:last:' + me.id, id); } catch (e) { /* ignore */ } }
+  if (!RO) { try { localStorage.setItem('sb:last:' + me.id, id); } catch (e) { /* ignore */ } }
   if (C) C.reload();
   return true;
 }
@@ -76,9 +75,8 @@ function view() {
   const z = S.z, t = T[S.bg], L = [], Z = []; world.style.transform = `translate(${S.px}px,${S.py}px) scale(${z})`;
   if (S.dots) { const r = Math.max(.3, 1.4 * z); L.push(`radial-gradient(circle,${t[2]} ${r}px,transparent ${r + .5}px)`); Z.push(`${32 * z}px ${32 * z}px`); } // dots grow and shrink with the zoom
   if (imgW) { L.push(`url("${bgUrl}")`); Z.push(`${imgW * z}px auto`); }
-  vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(','); vp.style.backgroundPosition = `${S.px}px ${S.py}px`; $('#zp').textContent = Math.round(z * 100) + '%';
+  vp.style.backgroundImage = L.join(',') || 'none'; vp.style.backgroundSize = Z.join(','); vp.style.backgroundPosition = `${S.px}px ${S.py}px`; $('#zp').textContent = Math.round(z * 100) + '%'; $('#zs').value = Math.round(z * 100);
 }
-function syncDots() { $('#dots').setAttribute('aria-pressed', !!S.dots); $('#dots').classList.toggle('on', !!S.dots); }
 function zoomAt(f, cx, cy) { const R = vp.getBoundingClientRect(), mx = cx - R.left, my = cy - R.top, n = Math.max(.25, Math.min(3, S.z * f)), k = n / S.z; S.px = mx - (mx - S.px) * k; S.py = my - (my - S.py) * k; S.z = n; view(); save(); }
 const vc = () => { const R = vp.getBoundingClientRect(); return [R.left + R.width / 2, R.top + R.height / 2]; };
 const wpt = m => { const R = vp.getBoundingClientRect(); return [(m.clientX - R.left - S.px) / S.z, (m.clientY - R.top - S.py) / S.z]; };
@@ -429,7 +427,7 @@ vp.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return;
 vp.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - lx0, e.clientY - ly0) > 8) clearTimeout(lp); }, true);
 document.addEventListener('pointerdown', e => {
   rmoved = false; pend = null; const inCm = e.target.closest('#cm'); if (!inCm) hide(); flush();
-  if (!e.target.closest('#sh,#shr')) $('#sh').hidden = true;
+  if (!e.target.closest('#sh')) $('#sh').hidden = true;
   if (ed && !inCm && !e.target.closest('[data-id="' + ed + '"]')) setEd(null);
 }, true);
 document.addEventListener('keydown', e => {
@@ -491,38 +489,57 @@ vp.addEventListener('touchmove', e => { if (S && e.touches.length === 2 && pd) {
 vp.addEventListener('touchend', () => { pd = 0; });
 
 document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addCard(b.dataset.add));
-Object.entries(T).forEach(([k, v]) => { const o = mk('option', 0, v[0]); o.value = k; $('#theme').appendChild(o); });
-$('#theme').onchange = e => { S.bg = e.target.value; bg(); save(); };
-Object.entries(FONTS).forEach(([k, v]) => { const o = mk('option', 0, v[0]); o.value = k; $('#font').appendChild(o); });
-$('#font').onchange = e => { S.font = e.target.value; bg(); save(); };
-$('#dots').onclick = () => { S.dots = !S.dots; syncDots(); view(); save(); };
 $('#un').onclick = undo; $('#re').onclick = redo;
-$('#zi').onclick = () => zoomAt(1.25, ...vc()); $('#zo').onclick = () => zoomAt(.8, ...vc()); $('#zp').onclick = () => zoomAt(1 / S.z, ...vc());
-$('#stories').onchange = async e => { await pushNow(); await openStory(e.target.value); };
-nm.ondblclick = () => { if (RO) return; nm.readOnly = false; nm.focus(); nm.select(); };
+$('#zs').oninput = e => { if (S) zoomAt(e.target.value / 100 / S.z, ...vc()); }; $('#zp').onclick = () => { if (S) zoomAt(1 / S.z, ...vc()); };
+nm.onpointerdown = () => { if (!RO) nm.readOnly = false; };
+nm.onfocus = () => { if (!RO) nm.readOnly = false; };
 nm.onblur = () => { nm.readOnly = true; }; nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
-nm.oninput = () => { meta.name = nm.value; const o = stories.find(x => x.id === cur); if (o) o.name = nm.value; fillSel(); save(); };
-$('#new').onclick = async () => { await pushNow(); await mkStory(); };
-sure($('#delS'), async () => {
+nm.oninput = () => { meta.name = nm.value; const o = stories.find(x => x.id === cur); if (o) o.name = nm.value; save(); };
+
+/* ---------- File / Edit / View / Share menus ---------- */
+const link = () => `${location.origin}${location.pathname}?v=${cur}`;
+async function deleteStory() {
+  if (!confirm('Delete “' + (meta.name || 'Untitled') + '”? This can’t be undone.')) return;
   clearTimeout(tm); tm = 0; clearTimeout(pt); pt = 0;
   try { await db.deleteStory(cur); } catch (e) { lastErr = db.nice(e); return st(); }
   stories = stories.filter(o => o.id !== cur);
   if (!stories.length) await mkStory(); else await openStory(stories[0].id);
-});
-
-/* export + import */
-$('#exp').onclick = () => exportStory(meta.name, S);
-$('#imp').onclick = async () => {
+}
+async function importStory() {
   try {
     const t = await pickFile(); if (!t) return; const list = readImport(t); await pushNow(); let first;
     for (const s of list) { const r = await db.createStory(s.name, s.data); stories.unshift({ id: r.id, name: r.name }); first = first || r.id; }
     await openStory(first);
   } catch (e) { alert(e.message || db.nice(e)); }
+}
+const tick = (on, l) => (on ? '✓ ' : '') + l;
+const MENUS = {
+  file: at => [
+    { l: 'New story', f: async () => { await pushNow(); await mkStory(); } },
+    { l: 'Open ▸', f: () => at(stories.map(o => ({ l: tick(o.id === cur, o.name || 'Untitled'), f: async () => { await pushNow(); await openStory(o.id); } }))) },
+    { l: 'Rename', f: () => { nm.readOnly = false; nm.focus(); nm.select(); } },
+    '-', { l: 'Import', f: importStory }, { l: 'Export', f: () => exportStory(meta.name, S) },
+    '-', { l: 'All projects', f: async () => { await pushNow(); location.href = 'projects.html'; } },
+    { l: 'Delete story', danger: 1, f: deleteStory }],
+  edit: () => [
+    { l: 'Undo', f: undo }, { l: 'Redo', f: redo }, '-',
+    { l: 'Select all', f: () => setSel(new Set(S.cards.map(c => c.id))) },
+    ...(sel.size ? [{ l: 'Delete selected', danger: 1, f: () => delMany([...sel]) }] : [])],
+  view: at => [
+    { l: 'Zoom in', f: () => zoomAt(1.25, ...vc()) }, { l: 'Zoom out', f: () => zoomAt(.8, ...vc()) }, { l: 'Actual size', f: () => zoomAt(1 / S.z, ...vc()) },
+    ...(RO ? [] : ['-',
+      { l: tick(S.dots, 'Dots'), f: () => { S.dots = !S.dots; view(); save(); } },
+      { l: 'Background ▸', f: () => at(Object.entries(T).map(([k, v]) => ({ l: tick(S.bg === k, v[0]), f: () => { S.bg = k; bg(); save(); } }))) },
+      { l: 'Font ▸', f: () => at(Object.entries(FONTS).map(([k, v]) => ({ l: tick(S.font === k, v[0]), f: () => { S.font = k; bg(); save(); } }))) }])],
+  share: () => [
+    { l: 'Sharing settings', f: () => { const p = $('#sh'); p.style.top = vp.getBoundingClientRect().top + 8 + 'px'; p.hidden = false; $('#pub').checked = !!meta.is_public; $('#lnk').value = link(); } },
+    { l: 'Copy link', f: () => copyText(link()) }]
 };
+document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => {
+  if (!S) return; const r = b.getBoundingClientRect(), at = items => menu(r.left, r.bottom + 4, items); at(MENUS[b.dataset.menu](at));
+});
 
 /* share + account */
-const link = () => `${location.origin}${location.pathname}?v=${cur}`;
-$('#shr').onclick = () => { const p = $('#sh'); p.hidden = !p.hidden; $('#pub').checked = !!meta.is_public; $('#lnk').value = link(); };
 $('#pub').onchange = async e => {
   const v = e.target.checked;
   try { await db.setPublic(cur, v); meta.is_public = v; } catch (x) { e.target.checked = !v; lastErr = db.nice(x); st(); }
@@ -531,13 +548,28 @@ $('#cpy').onclick = async () => { try { await navigator.clipboard.writeText($('#
 $('#lo').onclick = async () => { await pushNow(); await db.signOut(); location.reload(); };
 $('#li').onclick = () => showAuth(() => location.reload(), true);
 
+
+const acct = $('#acct'), pfp = $('#pfp');
+const showAcct = on => { acct.hidden = !on; pfp.setAttribute('aria-expanded', on); if (on) { const r = pfp.getBoundingClientRect(); acct.style.left = r.left + 'px'; acct.style.top = r.bottom + 6 + 'px'; } };
+pfp.onclick = () => showAcct(acct.hidden);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#acct,#pfp')) showAcct(false); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') showAcct(false); });
+$('#pro').onclick = () => { showAcct(false); document.dispatchEvent(new Event('upsell:show')); };
+// the logo is whatever is at images/logo.(png|svg|jpg|webp); the clapperboard shows until there is one
+(function tryLogo(exts) {
+  if (!exts.length) return; const i = new Image(); i.alt = '';
+  i.onload = () => { $('#logo').textContent = ''; $('#logo').appendChild(i); }; i.onerror = () => tryLogo(exts.slice(1)); i.src = 'images/logo.' + exts[0];
+})(['png', 'svg', 'jpg', 'webp']);
+
 /* ---------- boot ---------- */
 async function boot() {
   if (!db.configured) { msg('Add your Supabase URL and anon key to js/config.js'); return; }
   const vid = new URLSearchParams(location.search).get('v');
   try { me = await db.getUser(); } catch (e) { me = null; }
   RO = !!vid; document.body.classList.toggle('ro', RO);
-  $('#who').textContent = me ? db.username(me) : '';
+  $('#who').textContent = me ? db.username(me) : 'Not logged in';
+  pfp.textContent = me ? db.username(me).charAt(0).toUpperCase() : '?';
+  if (me) db.isAdmin(me.id).then(yes => { $('#adm').hidden = !yes; }).catch(() => {});
   $('#lo').hidden = !me || RO; $('#li').hidden = !!me || !RO; $('#home').hidden = !(me && RO);
   C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public),
     invited: () => RO && !(me && meta && meta.owner === me.id), by: () => S && S.by, vp, world, view: () => S, pos: id => { const c = D(id); return c ? [c.x, c.y] : null; } });

@@ -42,6 +42,7 @@ const CSS = `
 #upsell .up-fine{margin:2px 0 16px;font-size:9px;line-height:1.3;color:#8c89a0}
 #upsell .up-go{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(135deg,#6a3df0,#c13cf0);color:#fff;font:800 18px Roboto,Arial,sans-serif;cursor:pointer}
 #upsell .up-go:hover{filter:brightness(1.1)}
+#upsell .up-go.no{background:#d93025}
 `;
 
 const HTML = `
@@ -54,27 +55,30 @@ const HTML = `
     </ul>
     <div class="up-only">Only</div>
     <div class="up-price" aria-label="999 dollars and 99 cents per week">
-      <span class="up-d show">$</span><span class="up-a">9</span><span class="up-b">99</span><span class="up-c">.99</span><span class="up-w">/ wk</span>
+      <span class="up-d show">$</span><span class="up-a">9</span><span class="up-b">99</span><span class="up-c">.99</span><span class="up-w show">/ wk</span>
     </div>
     <p class="up-fine">(plus tax, plus fees, plus data rates, plus more fees, etc.)</p>
     <button class="up-go" type="button">Upgrade NOW.</button>
   </div>
 </div>`;
 
+document.addEventListener('upsell:show', () => show()); // "Upgrade to Pro" in the account menu
+
 function show() {
   if (document.getElementById('upsell')) return;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const ov = document.createElement('div'); ov.id = 'upsell'; ov.innerHTML = HTML; document.body.appendChild(ov);
   pick3().forEach(t => { const li = document.createElement('li'); li.textContent = '⭐ ' + t; ov.querySelector('ul').appendChild(li); });
-  const price = ov.querySelectorAll('.up-price>span:not(.up-d)'), timers = [];
+  const price = ov.querySelectorAll('.up-price>span:not(.show)'), timers = [];
   const close = () => { timers.forEach(clearTimeout); document.removeEventListener('keydown', key, true); ov.classList.remove('on'); setTimeout(() => { ov.remove(); st.remove(); }, 300); };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-  ov.querySelector('.up-x').onclick = close; ov.querySelector('.up-go').onclick = close;
+  ov.querySelector('.up-x').onclick = close; const go = ov.querySelector('.up-go');
+  go.onclick = () => { go.classList.add('no'); go.textContent = 'Nice try buddy, you’re not that rich.'; };
   ov.addEventListener('pointerdown', e => { if (e.target === ov) close(); });
   document.addEventListener('keydown', key, true);
   requestAnimationFrame(() => ov.classList.add('on'));
-  // the price builds up: a big 9, then 99 a little smaller, then .99 a few seconds later, then "/ wk"
-  const when = FANCY ? [500, 1700, 5000, 5700] : [0, 0, 0, 0];
+  // the price builds up: a big 9, then 99 a little smaller, then .99 a few seconds later ("$" and "/ wk" are there from the start)
+  const when = FANCY ? [500, 1700, 5000] : [0, 0, 0];
   price.forEach((el, i) => timers.push(setTimeout(() => el.classList.add('show'), when[i])));
 }
 
