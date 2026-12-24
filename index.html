@@ -8,41 +8,46 @@ if ((/iPhone|iPod|iPad|Android.+Mobile/i.test(navigator.userAgent) || (navigator
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400..700;1,400..700&family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Comic+Neue:ital,wght@0,400;0,700;1,400;1,700&family=MedievalSharp&display=swap">
-<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="stylesheet" href="css/app.css?v=26">
 </head>
 <body>
 <div id="tb">
-  <a class="btn eo" href="projects.html">Projects</a>
-  <select id="stories" class="eo" aria-label="Story"></select>
-  <input id="name" aria-label="Story name" readonly>
-  <button id="new" class="eo">+ New</button><button id="delS" class="eo">Delete</button>
-  <button id="exp" class="eo">Export</button><button id="imp" class="eo">Import</button>
-  <span class="sep eo"></span>
-  <button class="add eo" data-add="scene">+ Scene</button>
-  <button class="add eo" data-add="song">+ Song</button>
-  <button class="add eo" data-add="sketch">+ Sketch</button>
-  <button class="add eo" data-add="marker">+ Marker</button>
-  <button class="add eo" data-add="context">+ Context</button>
-  <button class="add eo" data-add="chars">+ Characters</button>
-  <button class="add eo" data-add="rel">+ Relations</button>
-  <button class="add eo" data-add="toc">+ Contents</button>
-  <span class="sep eo"></span>
-  <button id="un" class="eo" aria-label="Undo">↶</button><button id="re" class="eo" aria-label="Redo">↷</button>
-  <span class="sep"></span>
-  <button id="zo" aria-label="Zoom out">−</button><button id="zp" aria-label="Reset zoom">100%</button><button id="zi" aria-label="Zoom in">+</button>
-  <select id="theme" class="eo" aria-label="Background"></select>
-  <button id="dots" class="eo" aria-pressed="true">Dots</button>
-  <select id="font" class="eo" aria-label="Font"></select>
-  <div id="rt">
-    <button id="cmode">💬 Comment</button>
+  <div class="tbr">
+    <button id="pfp" type="button" aria-label="Account" aria-haspopup="true" aria-expanded="false">?</button>
     <button id="cbtn">Comments</button>
-    <button id="shr" class="eo">Share</button>
-    <a id="home" class="btn" href="./" hidden>Open editor</a>
-    <span id="who"></span>
-    <button id="lo" hidden>Log out</button>
-    <button id="li" hidden>Log in</button>
-    <span id="stat" title="Saved"></span>
+    <button id="cmode">💬 Comment</button>
+    <span class="sep"></span>
+    <a id="logo" href="projects.html" title="Projects" aria-label="Projects">🎬</a>
+    <div class="doc">
+      <div class="ttl"><input id="name" aria-label="Story name" title="Rename" readonly><span id="stat" title="Saved"></span></div>
+      <nav>
+        <button class="mn eo" data-menu="file">File</button><button class="mn eo" data-menu="edit">Edit</button><button class="mn" data-menu="view">View</button><button class="mn eo" data-menu="share">Share</button>
+      </nav>
+    </div>
   </div>
+  <div class="tbr tools">
+    <button class="add eo" data-add="scene">+ Scene</button>
+    <button class="add eo" data-add="song">+ Song</button>
+    <button class="add eo" data-add="sketch">+ Sketch</button>
+    <button class="add eo" data-add="marker">+ Marker</button>
+    <button class="add eo" data-add="context">+ Context</button>
+    <button class="add eo" data-add="chars">+ Characters</button>
+    <button class="add eo" data-add="rel">+ Relations</button>
+    <button class="add eo" data-add="toc">+ Contents</button>
+    <span class="sep eo"></span>
+    <button id="un" class="eo" aria-label="Undo" title="Undo">↶</button><button id="re" class="eo" aria-label="Redo" title="Redo">↷</button>
+    <span class="sep eo"></span>
+    <label class="zoom">Size <input id="zs" type="range" min="25" max="300" value="100" aria-label="Size"></label><button id="zp" title="Reset to 100%">100%</button>
+  </div>
+</div>
+<div id="acct" hidden>
+  <b id="who"></b>
+  <button id="pro" type="button"><span class="pt"><strong>UPGRADE TO PRO</strong><span>$999.99 / wk</span></span><span class="finger" aria-hidden="true">🫵</span></button>
+  <a class="ai" href="projects.html">Projects</a>
+  <a class="ai" id="adm" href="admin.html" hidden>Pro sayings</a>
+  <a class="ai" id="home" href="./" hidden>Open editor</a>
+  <button class="ai" id="lo" hidden>Log out</button>
+  <button class="ai" id="li" hidden>Log in</button>
 </div>
 <div id="vp"><div id="world"></div><div id="msg"></div></div>
 <div id="cm"></div>
@@ -73,7 +78,7 @@ if ((/iPhone|iPod|iPad|Android.+Mobile/i.test(navigator.userAgent) || (navigator
     <button type="button" id="ax" class="lnk" hidden>Close</button>
   </form>
 </div>
-<script type="module" src="js/app.js?v=25"></script>
-<script type="module" src="js/upsell.js?v=1"></script>
+<script type="module" src="js/app.js?v=26"></script>
+<script type="module" src="js/upsell.js?v=2"></script>
 </body>
 </html>
