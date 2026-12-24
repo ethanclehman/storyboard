@@ -338,21 +338,43 @@ select.pl.gry option{color:#202124;background:#fff}
 input.rename{position:fixed;z-index:100000;box-sizing:border-box;height:30px;padding:2px 8px;border:2px solid #6750a4;border-radius:8px;background:#fff;color:#202124;font-family:var(--ff,Roboto,sans-serif);font-weight:700;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 
 /* editor header: account and comments on the left, logo, title and menus, then the tools */
-body:not(.pj) #tb{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:6px 12px 8px}
-#tb .tbr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tb.ed{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;padding:6px 12px}
+#tb .left,#tb .right,#tb .grp{display:flex;align-items:center;gap:8px}
+#tb .left{min-width:0}
+#tb .mid{display:flex;justify-content:center;min-width:0}
+#tb .full{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+#tb .full button{padding:5px 10px}
+#tb #plus{display:none;width:38px;height:38px;padding:0;border-radius:50%;background:var(--acc);color:#fff;font-size:24px;line-height:1}
+#tb.sm .full{display:none}
+#tb.sm #plus{display:block}
+#tb.xs{column-gap:6px;padding:6px}
+#tb.xs #logo{display:none}
+#tb.xs #name{width:34vw;font-size:15px}
+#tb.xs .mn{padding:2px 4px}
+#tb.xs .right{gap:4px}
+#tb.xs #cmode,#tb.xs #cbtn{width:36px;height:36px;padding:0;overflow:hidden;font-size:0}
+#tb.xs #cmode::before{content:"✏️";font-size:16px}
+#tb.xs #cbtn::before{content:"💬";font-size:16px}
+#tb.adding>.left,#tb.adding>.mid,#tb.adding>.right{display:none}
+#addp{grid-column:1/-1;display:flex;align-items:flex-start;gap:10px}
+#addp>b{padding:7px 0}
+#addl{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+#cm .more{display:flex;justify-content:space-between;gap:16px}
+#cm .more::after{content:"▸"}
+#cm .more.open{background:#f1f3f4}
+#cm .fly{position:fixed;min-width:170px;max-height:calc(100vh - 16px);overflow:auto;background:#fff;border-radius:10px;padding:6px;box-shadow:0 2px 6px 2px rgba(60,64,67,.25),0 1px 3px rgba(60,64,67,.35)}
 #tb #pfp{width:38px;height:38px;flex:none;padding:0;border-radius:50%;background:var(--acc);color:#fff;font-size:17px;font-weight:700}
 #logo{display:grid;place-items:center;width:44px;height:44px;flex:none;font-size:30px;text-decoration:none}
 #logo img{max-width:100%;max-height:100%;object-fit:contain}
 #tb .doc{min-width:0}
 #tb .ttl{display:flex;align-items:center;gap:8px}
-#tb #name{width:min(320px,45vw);font-size:18px;padding:1px 6px;background:transparent;border:1px solid transparent;border-radius:4px;cursor:text}
+#tb #name{width:220px;font-size:18px;padding:1px 6px;background:transparent;border:1px solid transparent;border-radius:4px;cursor:text}
 #tb #name:hover{border-color:var(--tbd)}
 body.ro #tb #name{cursor:default;border-color:transparent}
 #tb nav{display:flex}
 #tb .mn{background:transparent;padding:2px 8px;font-weight:400}
 #tb .mn:hover{background:var(--tbl)}
-#tb .zoom{display:flex;align-items:center;gap:8px}
-#tb #zs{width:130px;padding:0;background:transparent;accent-color:var(--acc)}
+#tb #zs{width:90px;padding:0;background:transparent;accent-color:var(--acc)}
 #acct{position:fixed;z-index:90;width:min(270px,calc(100% - 16px));display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:14px;background:var(--tb);color:var(--tbi);box-shadow:0 2px 6px 2px rgba(60,64,67,.25),0 1px 3px rgba(60,64,67,.35)}
 #acct #who{padding:2px 8px 6px;overflow-wrap:anywhere}
 #acct button,#acct .ai{font:500 14px var(--ff,Roboto,sans-serif);border:0;border-radius:8px;cursor:pointer;text-align:left;text-decoration:none}
