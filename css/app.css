@@ -336,3 +336,30 @@ select.pl.gry option{color:#202124;background:#fff}
 .card.rel .bd{cursor:grab}
 .card.rel.spin,.card.rel.spin .bd{cursor:grabbing}
 input.rename{position:fixed;z-index:100000;box-sizing:border-box;height:30px;padding:2px 8px;border:2px solid #6750a4;border-radius:8px;background:#fff;color:#202124;font-family:var(--ff,Roboto,sans-serif);font-weight:700;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+
+/* editor header: account and comments on the left, logo, title and menus, then the tools */
+body:not(.pj) #tb{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:6px 12px 8px}
+#tb .tbr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tb #pfp{width:38px;height:38px;flex:none;padding:0;border-radius:50%;background:var(--acc);color:#fff;font-size:17px;font-weight:700}
+#logo{display:grid;place-items:center;width:44px;height:44px;flex:none;font-size:30px;text-decoration:none}
+#logo img{max-width:100%;max-height:100%;object-fit:contain}
+#tb .doc{min-width:0}
+#tb .ttl{display:flex;align-items:center;gap:8px}
+#tb #name{width:min(320px,45vw);font-size:18px;padding:1px 6px;background:transparent;border:1px solid transparent;border-radius:4px;cursor:text}
+#tb #name:hover{border-color:var(--tbd)}
+body.ro #tb #name{cursor:default;border-color:transparent}
+#tb nav{display:flex}
+#tb .mn{background:transparent;padding:2px 8px;font-weight:400}
+#tb .mn:hover{background:var(--tbl)}
+#tb .zoom{display:flex;align-items:center;gap:8px}
+#tb #zs{width:130px;padding:0;background:transparent;accent-color:var(--acc)}
+#acct{position:fixed;z-index:90;width:min(270px,calc(100% - 16px));display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:14px;background:var(--tb);color:var(--tbi);box-shadow:0 2px 6px 2px rgba(60,64,67,.25),0 1px 3px rgba(60,64,67,.35)}
+#acct #who{padding:2px 8px 6px;overflow-wrap:anywhere}
+#acct button,#acct .ai{font:500 14px var(--ff,Roboto,sans-serif);border:0;border-radius:8px;cursor:pointer;text-align:left;text-decoration:none}
+#acct .ai{padding:9px 10px;background:transparent;color:var(--tbi)}
+#acct .ai:hover{background:var(--tbl)}
+#acct #pro{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(135deg,#6a3df0,#c13cf0 60%,#ff5e8a);color:#fff}
+#pro .pt{display:flex;flex-direction:column}
+#pro .finger{font-size:54px;line-height:1;animation:jab .9s ease-in-out infinite}
+@keyframes jab{50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){#pro .finger{animation:none}}
