@@ -348,15 +348,30 @@ function convert(c) { // scene <-> song
   el.className = cls(c); if (sel.has(c.id)) el.classList.add('sel'); build(el, c); links(); syncAdd(); save();
 }
 function dup(c) { if (c.type === 'chars' || c.type === 'toc' || c.type === 'lyric') return; const n = JSON.parse(JSON.stringify(c)); n.id = uid(); n.x += 30; n.y += 30; n.z = ++zTop; S.cards.push(n); addEl(n); links(); save(); }
-function hide() { cm.style.display = 'none'; }
-function menu(x, y, items) {
-  cm.innerHTML = ''; items.forEach(it => {
-    if (it === '-') { cm.appendChild(mk('hr')); return; }
-    if (it.colors) { const r = mk('div', 'sw'); PAL.forEach(p => { const b = mk('button', 's' + (p === it.cur ? ' on' : '')); b.style.background = p; b.setAttribute('aria-label', p); b.onclick = () => { it.f(p); hide(); }; r.appendChild(b); }); const ci = mk('input'); ci.type = 'color'; ci.value = it.cur; ci.title = 'Custom'; ci.oninput = () => it.f(ci.value); r.appendChild(ci); cm.appendChild(r); return; }
-    if (it.slider) { const r = mk('div', 'sl'), i = mk('input'); i.type = 'range'; i.min = it.min; i.max = it.max; i.value = it.cur; i.setAttribute('aria-label', it.slider); i.oninput = () => it.f(+i.value); r.append(mk('span', 0, it.slider), i); cm.appendChild(r); return; }
-    if (it.kinds) { const r = mk('div', 'sz'); [['Marker', 'marker'], ['Title', 'title'], ['Act', 'act']].forEach(([l, v]) => { const b = mk('button', v === it.cur ? 'on' : '', l); b.onclick = () => { it.f(v); hide(); }; r.appendChild(b); }); cm.appendChild(r); return; }
-    const b = mk('button', 'mi' + (it.danger ? ' dg' : ''), it.l); b.onclick = () => { hide(); it.f(); }; cm.appendChild(b);
+let brT = 0, barMenu = null;
+function hide() { clearTimeout(brT); barMenu = null; cm.style.display = 'none'; }
+function fill(box, items) {
+  items.forEach(it => {
+    if (it === '-') { box.appendChild(mk('hr')); return; }
+    if (it.colors) { const r = mk('div', 'sw'); PAL.forEach(p => { const b = mk('button', 's' + (p === it.cur ? ' on' : '')); b.style.background = p; b.setAttribute('aria-label', p); b.onclick = () => { it.f(p); hide(); }; r.appendChild(b); }); const ci = mk('input'); ci.type = 'color'; ci.value = it.cur; ci.title = 'Custom'; ci.oninput = () => it.f(ci.value); r.appendChild(ci); box.appendChild(r); return; }
+    if (it.slider) { const r = mk('div', 'sl'), i = mk('input'); i.type = 'range'; i.min = it.min; i.max = it.max; i.value = it.cur; i.setAttribute('aria-label', it.slider); i.oninput = () => it.f(+i.value); r.append(mk('span', 0, it.slider), i); box.appendChild(r); return; }
+    if (it.kinds) { const r = mk('div', 'sz'); [['Marker', 'marker'], ['Title', 'title'], ['Act', 'act']].forEach(([l, v]) => { const b = mk('button', v === it.cur ? 'on' : '', l); b.onclick = () => { it.f(v); hide(); }; r.appendChild(b); }); box.appendChild(r); return; }
+    const b = mk('button', 'mi' + (it.danger ? ' dg' : '') + (it.sub ? ' more' : ''), it.l); box.appendChild(b);
+    if (it.sub) { b.setAttribute('aria-haspopup', 'true'); b.onclick = () => branch(b, it.sub); }
+    else b.onclick = () => { hide(); it.f(); };
+    if (box === cm) b.onpointerenter = e => { if (e.pointerType === 'touch') return; clearTimeout(brT); brT = setTimeout(() => it.sub ? branch(b, it.sub) : unbranch(), it.sub ? 60 : 250); };
   });
+}
+function unbranch() { clearTimeout(brT); const f = cm.querySelector('.fly'); if (f) f.remove(); cm.querySelectorAll('.more.open').forEach(b => b.classList.remove('open')); }
+function branch(b, items) { // the side menu next to its parent, flipped to the left if there's no room
+  if (b.classList.contains('open')) return clearTimeout(brT);
+  unbranch(); b.classList.add('open');
+  const f = mk('div', 'fly'); fill(f, items); cm.appendChild(f); f.onpointerenter = () => clearTimeout(brT);
+  const r = b.getBoundingClientRect(), w = f.offsetWidth, h = f.offsetHeight;
+  f.style.left = Math.max(4, r.right + w + 4 < innerWidth ? r.right + 2 : r.left - w - 2) + 'px'; f.style.top = Math.max(4, Math.min(r.top - 6, innerHeight - h - 8)) + 'px';
+}
+function menu(x, y, items) {
+  clearTimeout(brT); barMenu = null; cm.innerHTML = ''; fill(cm, items);
   cm.style.display = 'block'; cm.style.left = Math.max(4, Math.min(x, innerWidth - cm.offsetWidth - 8)) + 'px'; cm.style.top = Math.max(4, Math.min(y, innerHeight - cm.offsetHeight - 8)) + 'px';
 }
 function wheelMenu(x, y, t) { // right-click inside the relationship wheel: characters and connections only
@@ -496,6 +511,22 @@ nm.onfocus = () => { if (!RO) nm.readOnly = false; };
 nm.onblur = () => { nm.readOnly = true; }; nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
 nm.oninput = () => { meta.name = nm.value; const o = stories.find(x => x.id === cur); if (o) o.name = nm.value; save(); };
 
+/* ---------- everything that can be added ---------- */
+const marker = kind => () => addCard('marker', null, null, { kind, color: defCol(kind), text: kind === 'act' ? 'Act' : 'Title' });
+const adds = () => [['Scene', 'scene'], ['Song', 'song'], ['Sketch', 'sketch'], ['Marker', 'marker'], ['Title', marker('title')], ['Act', marker('act')], ['Context', 'context'], ['Characters', 'chars'], ['Relationship grid', 'rel'], ['Table of contents', 'toc']]
+  .filter(([, t]) => !((t === 'chars' || t === 'toc') && S.cards.some(c => c.type === t))) // only one of each
+  .map(([l, t]) => ({ l, f: typeof t === 'function' ? t : () => addCard(t) }));
+const tb = $('#tb'), addp = $('#addp');
+const showAdd = on => { addp.hidden = !on; tb.classList.toggle('adding', on); };
+$('#plus').onclick = () => {
+  if (!S) return; const box = $('#addl'); box.innerHTML = '';
+  adds().forEach(it => { const b = mk('button', 'add', '+ ' + it.l); b.onclick = () => { showAdd(false); it.f(); }; box.appendChild(b); });
+  showAdd(true);
+};
+$('#addx').onclick = () => showAdd(false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') showAdd(false); });
+new ResizeObserver(() => { const small = tb.clientWidth < 1060; tb.classList.toggle('sm', small); tb.classList.toggle('xs', tb.clientWidth < 620); if (!small) showAdd(false); }).observe(tb);
+
 /* ---------- File / Edit / View / Share menus ---------- */
 const link = () => `${location.origin}${location.pathname}?v=${cur}`;
 async function deleteStory() {
@@ -514,29 +545,32 @@ async function importStory() {
 }
 const tick = (on, l) => (on ? '✓ ' : '') + l;
 const MENUS = {
-  file: at => [
+  file: () => [
     { l: 'New story', f: async () => { await pushNow(); await mkStory(); } },
-    { l: 'Open ▸', f: () => at(stories.map(o => ({ l: tick(o.id === cur, o.name || 'Untitled'), f: async () => { await pushNow(); await openStory(o.id); } }))) },
+    { l: 'Open', sub: stories.map(o => ({ l: tick(o.id === cur, o.name || 'Untitled'), f: async () => { await pushNow(); await openStory(o.id); } })) },
     { l: 'Rename', f: () => { nm.readOnly = false; nm.focus(); nm.select(); } },
     '-', { l: 'Import', f: importStory }, { l: 'Export', f: () => exportStory(meta.name, S) },
     '-', { l: 'All projects', f: async () => { await pushNow(); location.href = 'projects.html'; } },
     { l: 'Delete story', danger: 1, f: deleteStory }],
   edit: () => [
+    { l: 'Add new', sub: adds() }, '-',
     { l: 'Undo', f: undo }, { l: 'Redo', f: redo }, '-',
     { l: 'Select all', f: () => setSel(new Set(S.cards.map(c => c.id))) },
     ...(sel.size ? [{ l: 'Delete selected', danger: 1, f: () => delMany([...sel]) }] : [])],
-  view: at => [
+  view: () => [
     { l: 'Zoom in', f: () => zoomAt(1.25, ...vc()) }, { l: 'Zoom out', f: () => zoomAt(.8, ...vc()) }, { l: 'Actual size', f: () => zoomAt(1 / S.z, ...vc()) },
     ...(RO ? [] : ['-',
       { l: tick(S.dots, 'Dots'), f: () => { S.dots = !S.dots; view(); save(); } },
-      { l: 'Background ▸', f: () => at(Object.entries(T).map(([k, v]) => ({ l: tick(S.bg === k, v[0]), f: () => { S.bg = k; bg(); save(); } }))) },
-      { l: 'Font ▸', f: () => at(Object.entries(FONTS).map(([k, v]) => ({ l: tick(S.font === k, v[0]), f: () => { S.font = k; bg(); save(); } }))) }])],
+      { l: 'Background', sub: Object.entries(T).map(([k, v]) => ({ l: tick(S.bg === k, v[0]), f: () => { S.bg = k; bg(); save(); } })) },
+      { l: 'Font', sub: Object.entries(FONTS).map(([k, v]) => ({ l: tick(S.font === k, v[0]), f: () => { S.font = k; bg(); save(); } })) }])],
   share: () => [
     { l: 'Sharing settings', f: () => { const p = $('#sh'); p.style.top = vp.getBoundingClientRect().top + 8 + 'px'; p.hidden = false; $('#pub').checked = !!meta.is_public; $('#lnk').value = link(); } },
     { l: 'Copy link', f: () => copyText(link()) }]
 };
-document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => {
-  if (!S) return; const r = b.getBoundingClientRect(), at = items => menu(r.left, r.bottom + 4, items); at(MENUS[b.dataset.menu](at));
+const openBar = b => { if (!S) return; const r = b.getBoundingClientRect(); menu(r.left, r.bottom + 4, MENUS[b.dataset.menu]()); barMenu = b; };
+document.querySelectorAll('[data-menu]').forEach(b => {
+  b.onclick = () => openBar(b);
+  b.onpointerenter = e => { if (e.pointerType !== 'touch' && barMenu && barMenu !== b) openBar(b); }; // with one open, hovering moves along the bar
 });
 
 /* share + account */
@@ -550,7 +584,7 @@ $('#li').onclick = () => showAuth(() => location.reload(), true);
 
 
 const acct = $('#acct'), pfp = $('#pfp');
-const showAcct = on => { acct.hidden = !on; pfp.setAttribute('aria-expanded', on); if (on) { const r = pfp.getBoundingClientRect(); acct.style.left = r.left + 'px'; acct.style.top = r.bottom + 6 + 'px'; } };
+const showAcct = on => { acct.hidden = !on; pfp.setAttribute('aria-expanded', on); if (on) { const r = pfp.getBoundingClientRect(); acct.style.left = Math.max(8, r.right - acct.offsetWidth) + 'px'; acct.style.top = r.bottom + 6 + 'px'; } };
 pfp.onclick = () => showAcct(acct.hidden);
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#acct,#pfp')) showAcct(false); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') showAcct(false); });
@@ -569,7 +603,6 @@ async function boot() {
   RO = !!vid; document.body.classList.toggle('ro', RO);
   $('#who').textContent = me ? db.username(me) : 'Not logged in';
   pfp.textContent = me ? db.username(me).charAt(0).toUpperCase() : '?';
-  if (me) db.isAdmin(me.id).then(yes => { $('#adm').hidden = !yes; }).catch(() => {});
   $('#lo').hidden = !me || RO; $('#li').hidden = !!me || !RO; $('#home').hidden = !(me && RO);
   C = initComments({ sid: () => cur, me: () => me, owner: () => !!(me && meta && meta.owner === me.id), isPublic: () => !!(meta && meta.is_public),
     invited: () => RO && !(me && meta && meta.owner === me.id), by: () => S && S.by, vp, world, view: () => S, pos: id => { const c = D(id); return c ? [c.x, c.y] : null; } });
