@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pro sayings · Storyboard Table</title>
+<title>Pro popup · Storyboard Table</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400..700;1,400..700&family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Comic+Neue:ital,wght@0,400;0,700;1,400;1,700&family=MedievalSharp&display=swap">
@@ -13,19 +13,45 @@
 #sw textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #dadce0;border-radius:8px;font:inherit}
 #sw ul{list-style:none;padding:0}
 #sw li{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:6px 0;padding:8px 12px;border-radius:8px;background:#fff;color:#202124;overflow-wrap:anywhere}
+#sw label{display:flex;flex-direction:column;flex:1;gap:3px;margin:8px 0;font-weight:500}
+#sw input{box-sizing:border-box;width:100%;min-width:0;padding:9px;border:1px solid #dadce0;border-radius:8px;font:inherit}
+#sw .pair,#heads>div{display:flex;gap:8px;align-items:flex-end}
+#heads>div{margin:6px 0}
+#sw .em{flex:0 0 84px}
+#heads .emoji{flex:0 0 84px}
+#picks button{margin:2px;padding:2px 6px;font-size:20px}
 </style>
 </head>
 <body class="pj">
 <div id="tb">
-  <b id="ttl">Pro sayings</b>
+  <b id="ttl">Pro popup</b>
   <a href="projects.html">Projects</a>
   <div id="rt"><span id="who"></span><button id="lo" hidden>Log out</button></div>
 </div>
 <main id="sw">
   <div id="pe" role="alert"></div>
   <div id="ed" hidden>
-    <p>The Pro popup shows 3 of these, picked at random. Add one per line (200 characters each at most).</p>
-    <textarea id="new" rows="4" aria-label="New sayings"></textarea>
+    <section id="set" hidden>
+      <h2>Popup headers</h2>
+      <p>If there is more than one, each popup picks one at random.</p>
+      <div id="heads"></div>
+      <p><button id="addh" type="button">Add header</button></p>
+      <h2>Popup</h2>
+      <div class="pair"><label>Perks heading<input data-k="perksTitle"></label><label class="em">Emoji<input data-k="perksEmoji" class="emoji"></label></div>
+      <label>Line above the price<input data-k="only"></label>
+      <div class="pair"><label class="em">Currency<input data-k="currency"></label><label>Price<input data-k="price"></label><label>Per<input data-k="period"></label></div>
+      <label>Terms<textarea data-k="terms" rows="2"></textarea></label>
+      <label>Button<input data-k="button"></label>
+      <label>Button after it is clicked<input data-k="clicked"></label>
+      <label>Show it again at random every (minutes)<input data-k="minutes" type="number" min="1" max="1440"></label>
+      <h2>Account menu button</h2>
+      <div class="pair"><label>Text<input data-k="menuText"></label><label class="em">Emoji<input data-k="menuEmoji" class="emoji"></label></div>
+      <p>Tap an emoji box, then pick: <span id="picks"></span></p>
+      <p><button id="save" type="button">Save</button> <span id="saved" role="status"></span></p>
+    </section>
+    <h2>Perks</h2>
+    <p>The popup shows 3 of these, picked at random. Add one per line (200 characters each at most).</p>
+    <textarea id="new" rows="4" aria-label="New perks"></textarea>
     <p><button id="add">Add to list</button> <span id="count"></span></p>
     <ul id="list"></ul>
   </div>
