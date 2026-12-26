@@ -87,7 +87,7 @@ export function initComments(ctx) {
     const sid = ctx.sid(); if (!sid) return;
     if (sid !== lastSid) { lastSid = sid; rows = []; openId = null; sig = ''; draw(); }
     try { const nr = await listComments(sid), sg = JSON.stringify(nr.map(r => [r.id, r.body, r.parent])); note.textContent = ''; rows = nr; if (sg !== sig) { sig = sg; draw(); } } catch (e) { note.textContent = nice(e); }
-    if (first) { first = false; if (mb) mb.hidden = useHold(); if (ctx.invited()) { if (!useHold()) setMode(true); invite(); } }
+    if (first) { first = false; if (mb) mb.hidden = useHold(); if (ctx.invited()) { if (mb && !useHold()) setMode(true); invite(); } }
   }
 
   /* “You’ve been invited to comment on X by Y!” popup, once per story per device */
@@ -220,5 +220,5 @@ export function initComments(ctx) {
     try { await addComment(ctx.sid(), name, body, a); cb.value = ''; note.textContent = ''; reload(); }
     catch (err) { note.textContent = nice(err); }
   };
-  return { reload, mode: () => mode, setMode };
+  return { reload, mode: () => mode, setMode, at: (x, y, tg) => compose(x, y, tg) };
 }

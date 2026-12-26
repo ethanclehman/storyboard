@@ -48,3 +48,5 @@ export const isAdmin = uid => sb.from('site_admins').select('user_id').eq('user_
 export const listSayings = () => sb.from('sayings').select('id,text').order('id').then(ck);
 export const addSayings = list => sb.from('sayings').insert(list.map(text => ({ text }))).then(ck);
 export const deleteSaying = id => sb.from('sayings').delete().eq('id', id).select('id').then(ck).then(r => { if (!r.length) throw new Error('Not deleted'); });
+export const getProSettings = () => sb.from('pro_settings').select('data').eq('id', 1).then(ck).then(r => (r[0] ? r[0].data : null));
+export const saveProSettings = data => sb.from('pro_settings').upsert({ id: 1, data }).then(ck);

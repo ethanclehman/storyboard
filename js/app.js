@@ -352,21 +352,22 @@ let brT = 0, barMenu = null;
 function hide() { clearTimeout(brT); barMenu = null; cm.style.display = 'none'; }
 function fill(box, items) {
   items.forEach(it => {
+    if (it.build) return it.build(box);
     if (it === '-') { box.appendChild(mk('hr')); return; }
     if (it.colors) { const r = mk('div', 'sw'); PAL.forEach(p => { const b = mk('button', 's' + (p === it.cur ? ' on' : '')); b.style.background = p; b.setAttribute('aria-label', p); b.onclick = () => { it.f(p); hide(); }; r.appendChild(b); }); const ci = mk('input'); ci.type = 'color'; ci.value = it.cur; ci.title = 'Custom'; ci.oninput = () => it.f(ci.value); r.appendChild(ci); box.appendChild(r); return; }
     if (it.slider) { const r = mk('div', 'sl'), i = mk('input'); i.type = 'range'; i.min = it.min; i.max = it.max; i.value = it.cur; i.setAttribute('aria-label', it.slider); i.oninput = () => it.f(+i.value); r.append(mk('span', 0, it.slider), i); box.appendChild(r); return; }
     if (it.kinds) { const r = mk('div', 'sz'); [['Marker', 'marker'], ['Title', 'title'], ['Act', 'act']].forEach(([l, v]) => { const b = mk('button', v === it.cur ? 'on' : '', l); b.onclick = () => { it.f(v); hide(); }; r.appendChild(b); }); box.appendChild(r); return; }
     const b = mk('button', 'mi' + (it.danger ? ' dg' : '') + (it.sub ? ' more' : ''), it.l); box.appendChild(b);
-    if (it.sub) { b.setAttribute('aria-haspopup', 'true'); b.onclick = () => branch(b, it.sub); }
+    if (it.sub) { b.setAttribute('aria-haspopup', 'true'); b.onclick = () => branch(b, it.sub, it.sticky); }
     else b.onclick = () => { hide(); it.f(); };
-    if (box === cm) b.onpointerenter = e => { if (e.pointerType === 'touch') return; clearTimeout(brT); brT = setTimeout(() => it.sub ? branch(b, it.sub) : unbranch(), it.sub ? 60 : 250); };
+    if (box === cm) b.onpointerenter = e => { if (e.pointerType === 'touch') return; clearTimeout(brT); if (cm.querySelector('.fly[data-sticky]')) return; brT = setTimeout(() => it.sub ? branch(b, it.sub, it.sticky) : unbranch(), it.sub ? 60 : 250); };
   });
 }
 function unbranch() { clearTimeout(brT); const f = cm.querySelector('.fly'); if (f) f.remove(); cm.querySelectorAll('.more.open').forEach(b => b.classList.remove('open')); }
-function branch(b, items) { // the side menu next to its parent, flipped to the left if there's no room
+function branch(b, items, sticky) { // the side menu next to its parent, flipped to the left if there's no room
   if (b.classList.contains('open')) return clearTimeout(brT);
   unbranch(); b.classList.add('open');
-  const f = mk('div', 'fly'); fill(f, items); cm.appendChild(f); f.onpointerenter = () => clearTimeout(brT);
+  const f = mk('div', 'fly'); if (sticky) f.dataset.sticky = 1; fill(f, items); cm.appendChild(f); f.onpointerenter = () => clearTimeout(brT);
   const r = b.getBoundingClientRect(), w = f.offsetWidth, h = f.offsetHeight;
   f.style.left = Math.max(4, r.right + w + 4 < innerWidth ? r.right + 2 : r.left - w - 2) + 'px'; f.style.top = Math.max(4, Math.min(r.top - 6, innerHeight - h - 8)) + 'px';
 }
@@ -374,66 +375,138 @@ function menu(x, y, items) {
   clearTimeout(brT); barMenu = null; cm.innerHTML = ''; fill(cm, items);
   cm.style.display = 'block'; cm.style.left = Math.max(4, Math.min(x, innerWidth - cm.offsetWidth - 8)) + 'px'; cm.style.top = Math.max(4, Math.min(y, innerHeight - cm.offsetHeight - 8)) + 'px';
 }
+/* ---------- copy / paste (also works between stories) ---------- */
+let clip = null;
+const getClip = () => { try { return JSON.parse(localStorage.getItem('sb:clip')) || clip; } catch (e) { return clip; } };
+function copyItems(ids) {
+  const cards = ids.map(D).filter(c => c && c.type !== 'lyric'); if (!cards.length) return;
+  const has = new Set(cards.map(c => c.id));
+  clip = JSON.parse(JSON.stringify({ cards, links: S.links.filter(([a, b]) => has.has(a) && has.has(b)) }));
+  try { localStorage.setItem('sb:clip', JSON.stringify(clip)); } catch (e) { try { localStorage.removeItem('sb:clip'); } catch (z) { /* too big to share: this tab still has it */ } }
+  bubble(cards.length > 1 ? cards.length + ' items copied' : 'Copied');
+}
+function pasteItems(x, y) {
+  const k = getClip(); if (!k || !k.cards.length) return;
+  if (x == null) { const R = vp.getBoundingClientRect(); x = Math.round((R.width / 2 - S.px) / S.z - 190); y = Math.round((R.height / 2 - S.py) / S.z - 120); }
+  const x0 = Math.min(...k.cards.map(c => c.x)), y0 = Math.min(...k.cards.map(c => c.y)), map = {}, made = [];
+  JSON.parse(JSON.stringify(k.cards)).forEach(n => {
+    if ((n.type === 'chars' || n.type === 'toc') && S.cards.some(c => c.type === n.type)) return bubble('This story already has one of those');
+    const old = n.id; n.id = uid(); n.x += x - x0; n.y += y - y0; n.z = ++zTop; map[old] = n.id; S.cards.push(n); made.push(n.id);
+  });
+  norm({ cards: made.map(D), bg: S.bg, dots: S.dots, font: S.font }); made.forEach(id => addEl(D(id)));
+  (k.links || []).forEach(([a, b]) => { if (map[a] && map[b]) S.links.push([map[a], map[b]]); });
+  setSel(new Set(made)); links(); syncAdd(); save();
+}
+function bubble(text, more) { // a short notice near the top of the screen
+  let b = $('#bubble'); if (!b) { b = mk('div'); b.id = 'bubble'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  b.textContent = ''; b.appendChild(mk('b', 0, text)); if (more) b.appendChild(mk('span', 0, more));
+  b.style.top = vp.getBoundingClientRect().top + 10 + 'px'; b.classList.add('on');
+  clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), more ? 4000 : 1600);
+}
+const CONVERT = [['Scene', 'scene'], ['Song', 'song'], ['Sketch', 'sketch'], ['Context', 'context'], ['Marker', 'marker'], ['Title', 'title'], ['Act', 'act']];
+const kindOf = c => c.type === 'marker' ? c.kind : c.type;
+function convertTo(c, to) { // turn one item into another, taking its writing with it
+  const from = c.type, mark = ['marker', 'title', 'act'].includes(to), casted = t => t === 'scene' || t === 'song';
+  if (from === 'marker' && mark) return setKind(c, to);
+  if (casted(from) && casted(to)) return convert(c);
+  if (ed === c.id) setEd(null);
+  const was = c.color === defCol(from) || c.color === DEF[from];
+  const body = casted(from) ? (c.segs || []).map(g => [g.h === 'Notes' ? '' : g.h, g.t].filter(Boolean).join('\n')).filter(Boolean).join('\n\n') : from === 'marker' ? c.note || '' : c.text || '';
+  const name = from === 'marker' ? c.text || '' : c.title || '';
+  S.cards.filter(o => o.type === 'lyric' && o.of === c.id).forEach(o => { S.cards = S.cards.filter(x => x !== o); els[o.id].remove(); delete els[o.id]; });
+  delete c.segs; delete c.note; c.type = mark ? 'marker' : to; c.title = name; c.text = body;
+  if (mark) { c.kind = to; c.text = name || 'Marker'; c.note = body; c.sz = 0; }
+  if (casted(to)) { c.segs = body ? [{ h: 'Notes', t: body }] : []; c.text = ''; c.sketch = !!c.img; }
+  if (to === 'context') { c.w = c.w || 0; c.h = c.h || 0; }
+  if (was) c.color = defCol(mark ? to : c.type);
+  norm({ cards: [c], bg: S.bg, dots: S.dots, font: S.font });
+  els[c.id].remove(); addEl(c); links(); syncAdd(); save();
+}
+const convertMenu = c => ({ l: 'Convert to', sub: CONVERT.filter(([, t]) => t !== kindOf(c)).map(([l, t]) => ({ l, f: () => convertTo(c, t) })) });
+const commentItem = (x, y, t) => ({ l: 'Comment', f: () => C.at(x, y, t) });
+function addCharacters(card, c) { // stays open, so several can go in one after another
+  const lc = v => v.toLowerCase();
+  const done = () => { card._rs = card._rc = null; build(card, c); save(); };
+  const put = names => { c.hide = c.hide.filter(n => !names.some(m => lc(m) === lc(n))); done(); };
+  const create = name => {
+    if (!ringNames(S, c, true).some(h => lc(h.n) === lc(name))) { // new to the story: it goes on the character chart
+      const k = S.cards.find(o => o.type === 'chars') || addCard('chars', c.x + c.w + 40, c.y, null, true);
+      k.list.push({ n: name, g: 'm', h: '', t: '' }); build(els[k.id], k);
+    }
+    put([name]);
+  };
+  return { l: 'Add characters', sticky: 1, sub: [{ build: box => {
+    const draw = () => {
+      box.textContent = ''; const out = missingNames(S, c), i = mk('input', 'newch');
+      const item = (l, f) => { const b = mk('button', 'mi', l); b.onclick = () => { f(); draw(); }; box.appendChild(b); };
+      out.forEach(h => item('+ ' + h.n, () => put([h.n])));
+      if (out.length > 1) item('Add all', () => put(out.map(h => h.n)));
+      i.placeholder = 'New name, then Enter'; i.maxLength = 60; i.setAttribute('aria-label', 'New character name'); box.appendChild(i);
+      i.onkeydown = e => { const v = i.value.trim(); if (e.key === 'Enter' && v) { e.preventDefault(); create(v); draw(); box.querySelector('.newch').focus(); } };
+    };
+    draw();
+  } }] };
+}
 function wheelMenu(x, y, t) { // right-click inside the relationship wheel: characters and connections only
   const card = t.closest('.card.rel'), c = D(card.dataset.id), names = ringNames(S, c).map(h => h.n), same = (p, q) => p.toLowerCase() === q.toLowerCase();
   const find = (a, b) => c.rels.findIndex(r => (same(r.a, a) && same(r.b, b)) || (same(r.a, b) && same(r.b, a)));
   const change = () => { card._rs = card._rc = null; build(card, c); save(); };
   const connect = (a, b) => { c.rels.push({ a, b, t: '', n: '' }); save(); relShow(card, c.rels.length - 1, null); };
-  const pick = (title, list) => menu(x, y, list.length ? list : [{ l: title, f: () => {} }]);
+  const tail = [addCharacters(card, c), '-', commentItem(x, y, t)];
   const line = t.closest('[data-rl]'), pop = t.closest('.rpop'), who = t.closest('.rn,.rcb');
   if (line || pop) {
     const i = +(line ? line.dataset.rl : pop.dataset.i);
-    return menu(x, y, [{ l: 'Edit connection', f: () => relShow(card, i, null) }, { l: 'Remove connection', danger: 1, f: () => { c.rels.splice(i, 1); change(); } }]);
+    return menu(x, y, [{ l: 'Edit connection', f: () => relShow(card, i, null) }, { l: 'Remove connection', danger: 1, f: () => { c.rels.splice(i, 1); change(); } }, '-', ...tail]);
   }
   if (who) {
     const a = who.dataset.n, others = names.filter(b => !same(a, b));
     return menu(x, y, [{ l: 'Edit ' + a, f: () => relShow(card, null, a) },
       ...others.filter(b => find(a, b) < 0).map(b => ({ l: 'Connect to ' + b, f: () => connect(a, b) })),
       ...others.filter(b => find(a, b) >= 0).map(b => ({ l: 'Disconnect from ' + b, f: () => { c.rels.splice(find(a, b), 1); change(); } })),
-      '-', { l: 'Remove ' + a, danger: 1, f: () => relRemove(card, a) }]);
+      { l: 'Remove ' + a, danger: 1, f: () => relRemove(card, a) }, '-', ...tail]);
   }
-  pick('All characters are shown', missingNames(S, c).map(h => ({ l: 'Add ' + h.n, f: () => { c.hide = c.hide.filter(n => !same(n, h.n)); change(); } })));
+  menu(x, y, tail);
 }
 function ctx(x, y, t) {
   if (!RO && t && t.closest && t.closest('.rgs')) return wheelMenu(x, y, t);
-  if (RO || !t.closest || t.closest('.dot')) return;
+  if (!t.closest || t.closest('.dot')) return;
+  if (RO) { if (!matchMedia('(pointer:coarse)').matches) menu(x, y, [commentItem(x, y, t)]); return; } // (touch viewers press and hold instead)
   const R = vp.getBoundingClientRect(), wx = (x - R.left - S.px) / S.z, wy = (y - R.top - S.py) / S.z, h = t.closest('.hit'), el = t.closest('.card,.marker');
   if (h) { const i = +h.dataset.i; return menu(x, y, [{ l: 'Remove connection', danger: 1, f: () => { S.links.splice(i, 1); links(); save(); } }]); }
   if (el) {
     const c = D(el.dataset.id);
-    if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: 'Copy text', f: () => copyText(allText(S, [...sel].map(D).filter(Boolean))) }, { l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, { l: 'Bring to front', f: () => { sel.forEach(id => { const m = D(id); m.z = ++zTop; els[id].style.zIndex = m.z; }); save(); } }, '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
-    if (c.type === 'lyric') return menu(x, y, [{ l: 'Copy text', f: () => copyText(textOf(c, S)) }, { l: 'Close lyric', f: () => delMany([c.id]) }, { colors: 1, cur: c.color, f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }]);
+    const paste = getClip() ? [{ l: 'Paste', f: () => pasteItems(Math.round(wx), Math.round(wy)) }] : [];
+    if (sel.size > 1 && sel.has(c.id)) return menu(x, y, [{ l: 'Copy text', f: () => copyText(allText(S, [...sel].map(D).filter(Boolean))) }, { l: `Copy ${sel.size} items`, f: () => copyItems([...sel]) }, ...paste, { l: `Duplicate ${sel.size} items`, f: () => dupMany([...sel]) }, commentItem(x, y, t), '-', { l: `Delete ${sel.size} items`, danger: 1, f: () => delMany([...sel]) }]);
+    if (c.type === 'lyric') return menu(x, y, [{ l: 'Copy text', f: () => copyText(textOf(c, S)) }, { l: 'Close lyric', f: () => delMany([c.id]) }, { colors: 1, cur: c.color, f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, commentItem(x, y, t)]);
     const E = ed === c.id, eb = { l: E ? 'Done' : 'Edit', f: () => setEd(E ? null : c.id) };
     if (c.type === 'marker') {
       const m = [eb, { colors: 1, cur: c.color, f: col => recolor(c, col) },
         { slider: 'Size', min: 10, max: 48, cur: msz(c), f: v => { c.sz = v; paint(els[c.id], c); links(); save('z' + c.id); } },
-        { kinds: 1, cur: c.kind, f: v => setKind(c, v) }];
+        convertMenu(c)];
       if (c.kind === 'act') m.push({ slider: 'Line', min: 40, max: 1600, cur: c.drop || 400, f: v => { c.drop = v; paint(els[c.id], c); save('d' + c.id); } });
-      m.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) }, '-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
+      m.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) }, { l: 'Copy', f: () => copyItems([c.id]) }, ...paste, commentItem(x, y, t), '-'); if (c.kind === 'marker') m.push({ l: 'Disconnect', f: () => { S.links = S.links.filter(([a, b]) => a !== c.id && b !== c.id); links(); save(); } });
       m.push({ l: 'Duplicate', f: () => dup(c) }, { l: 'Delete', danger: 1, f: () => delCard(c) });
       return menu(x, y, m);
     }
     const it = [eb];
     if (FOLD.includes(c.type) && hasMore(c)) it.push({ l: c.open ? 'Collapse' : 'Expand', f: () => toggleOpen(c) });
     if (c.type === 'rel' && hasMore(c)) it.push({ l: c.open ? 'Collapse connections' : 'Show connections', f: () => toggleOpen(c) });
-    if (c.type === 'rel') { const mi = missingNames(S, c); if (mi.length) { // characters taken out of this box can be put back
-      it.push({ l: 'Add characters (' + mi.length + ')', f: () => { c.hide = []; build(els[c.id], c); save(); } }); if (mi.length <= 6) mi.forEach(h => it.push({ l: 'Add ' + h.n, f: () => { c.hide = c.hide.filter(x => x.toLowerCase() !== h.n.toLowerCase()); build(els[c.id], c); save(); } })); } }
-    it.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) });
+    if (c.type === 'rel') it.push(addCharacters(el, c));
+    if (c.type !== 'sketch') it.push({ l: 'Copy text', f: () => copyText(textOf(c, S)) });
+    it.push({ l: 'Copy', f: () => copyItems([c.id]) }, ...paste);
+    if (['scene', 'song', 'sketch', 'context'].includes(c.type)) it.push(convertMenu(c));
     if (c.type === 'scene' || c.type === 'song') {
-      it.push({ l: c.type === 'scene' ? 'Convert to song' : 'Convert to scene', f: () => convert(c) });
       it.push({ l: c.sketch ? 'Remove sketch' : 'Add sketch', f: () => { if (c.sketch) { c.sketch = false; c.img = null; morph(c, () => build(els[c.id], c)); } else { c.sketch = true; c.open = true; if (ed === c.id) morph(c, () => build(els[c.id], c)); else setEd(c.id); } save(); } });
     }
-    it.push({ colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, '-', ...(c.type === 'chars' || c.type === 'toc' ? [] : [{ l: 'Duplicate', f: () => dup(c) }]), { l: 'Bring to front', f: () => { c.z = ++zTop; els[c.id].style.zIndex = c.z; save(); } }, { l: 'Delete', danger: 1, f: () => delCard(c) });
+    it.push(commentItem(x, y, t), { colors: 1, cur: c.color || DEF[c.type], f: col => { c.color = col; remember(c); build(els[c.id], c); save(); } }, '-', ...(c.type === 'chars' || c.type === 'toc' ? [] : [{ l: 'Duplicate', f: () => dup(c) }]), { l: 'Delete', danger: 1, f: () => delCard(c) });
     return menu(x, y, it);
   }
-  const has = t => S.cards.some(c => c.type === t), at = ty => () => addCard(ty, wx, wy);
-  menu(x, y, [{ l: 'Add scene', f: at('scene') }, { l: 'Add song', f: at('song') }, { l: 'Add sketch', f: at('sketch') }, { l: 'Add marker', f: at('marker') }, { l: 'Add context', f: at('context') },
-    { l: 'Add relationship grid', f: at('rel') }, ...(has('chars') ? [] : [{ l: 'Add character chart', f: at('chars') }]), ...(has('toc') ? [] : [{ l: 'Add table of contents', f: at('toc') }]), { l: 'Copy all text', f: () => copyText(allText(S, S.cards)) }, '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
+  menu(x, y, [{ l: 'Add', sub: adds(Math.round(wx), Math.round(wy)) }, ...(getClip() ? [{ l: 'Paste', f: () => pasteItems(Math.round(wx), Math.round(wy)) }] : []), commentItem(x, y, t), '-', { l: 'Undo', f: undo }, { l: 'Redo', f: redo }]);
 }
 
 /* ---------- input wiring ---------- */
 let pend = null; // some systems fire the context menu on mouse-down; wait for the button to come up so right-drag can still pan
-vp.oncontextmenu = e => { e.preventDefault(); if (rmoved) { rmoved = false; return; } const t = document.elementFromPoint(e.clientX, e.clientY) || e.target; if (e.buttons & 2) pend = [e.clientX, e.clientY, t]; else ctx(e.clientX, e.clientY, t); };
+vp.oncontextmenu = e => { const a = document.activeElement; if (a && a.matches('[contenteditable],input:not([readonly]),textarea') && a.contains(e.target)) return; e.preventDefault(); if (rmoved) { rmoved = false; return; } const t = document.elementFromPoint(e.clientX, e.clientY) || e.target; if (e.buttons & 2) pend = [e.clientX, e.clientY, t]; else ctx(e.clientX, e.clientY, t); };
 document.addEventListener('pointerup', e => { if (pend && e.button === 2) { const p = pend; pend = null; if (!rmoved) ctx(p[0], p[1], p[2]); } }, true);
 vp.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // no middle-click autoscroll
 let lp, lx0, ly0;
@@ -450,6 +523,8 @@ document.addEventListener('keydown', e => {
   const typing = e.target.closest && e.target.closest('input,textarea,select,[contenteditable],#ly');
   if (S && !RO && !typing && sel.size && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); delMany([...sel]); }
   if (S && !RO && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(S.cards.map(c => c.id))); }
+  if (S && !RO && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && sel.size) { e.preventDefault(); copyItems([...sel]); }
+  if (S && !RO && !typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteItems(); }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !e.target.closest('input,textarea,[contenteditable]')) { e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? redo() : undo(); }
 });
 document.addEventListener('selectstart', e => { const n = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!n || !n.closest('input:not([readonly]),textarea,[contenteditable],#cl,#lnk')) e.preventDefault(); });
@@ -512,10 +587,10 @@ nm.onblur = () => { nm.readOnly = true; }; nm.onkeydown = e => { if (e.key === '
 nm.oninput = () => { meta.name = nm.value; const o = stories.find(x => x.id === cur); if (o) o.name = nm.value; save(); };
 
 /* ---------- everything that can be added ---------- */
-const marker = kind => () => addCard('marker', null, null, { kind, color: defCol(kind), text: kind === 'act' ? 'Act' : 'Title' });
-const adds = () => [['Scene', 'scene'], ['Song', 'song'], ['Sketch', 'sketch'], ['Marker', 'marker'], ['Title', marker('title')], ['Act', marker('act')], ['Context', 'context'], ['Characters', 'chars'], ['Relationship grid', 'rel'], ['Table of contents', 'toc']]
+const marker = (kind, x, y) => () => addCard('marker', x, y, { kind, color: defCol(kind), text: kind === 'act' ? 'Act' : 'Title' });
+const adds = (x, y) => [['Scene', 'scene'], ['Song', 'song'], ['Sketch', 'sketch'], ['Marker', 'marker'], ['Title', marker('title', x, y)], ['Act', marker('act', x, y)], ['Context', 'context'], ['Characters', 'chars'], ['Relationship grid', 'rel'], ['Table of contents', 'toc']]
   .filter(([, t]) => !((t === 'chars' || t === 'toc') && S.cards.some(c => c.type === t))) // only one of each
-  .map(([l, t]) => ({ l, f: typeof t === 'function' ? t : () => addCard(t) }));
+  .map(([l, t]) => ({ l, f: typeof t === 'function' ? t : () => addCard(t, x, y) }));
 const tb = $('#tb'), addp = $('#addp');
 const showAdd = on => { addp.hidden = !on; tb.classList.toggle('adding', on); };
 $('#plus').onclick = () => {
@@ -544,17 +619,23 @@ async function importStory() {
   } catch (e) { alert(e.message || db.nice(e)); }
 }
 const tick = (on, l) => (on ? '✓ ' : '') + l;
+async function copyLink() {
+  const url = link();
+  try { await navigator.clipboard.writeText(url); } catch (e) { const a = mk('textarea'); a.value = url; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
+  bubble(meta.is_public ? 'Link copied' : 'Link copied. Sharing is off, so only you can open it.', url);
+}
 const MENUS = {
   file: () => [
     { l: 'New story', f: async () => { await pushNow(); await mkStory(); } },
     { l: 'Open', sub: stories.map(o => ({ l: tick(o.id === cur, o.name || 'Untitled'), f: async () => { await pushNow(); await openStory(o.id); } })) },
     { l: 'Rename', f: () => { nm.readOnly = false; nm.focus(); nm.select(); } },
     '-', { l: 'Import', f: importStory }, { l: 'Export', f: () => exportStory(meta.name, S) },
-    '-', { l: 'All projects', f: async () => { await pushNow(); location.href = 'projects.html'; } },
+    '-',
     { l: 'Delete story', danger: 1, f: deleteStory }],
   edit: () => [
     { l: 'Add new', sub: adds() }, '-',
     { l: 'Undo', f: undo }, { l: 'Redo', f: redo }, '-',
+    ...(sel.size ? [{ l: 'Copy', f: () => copyItems([...sel]) }] : []), ...(getClip() ? [{ l: 'Paste', f: () => pasteItems() }] : []),
     { l: 'Select all', f: () => setSel(new Set(S.cards.map(c => c.id))) },
     ...(sel.size ? [{ l: 'Delete selected', danger: 1, f: () => delMany([...sel]) }] : [])],
   view: () => [
@@ -565,7 +646,7 @@ const MENUS = {
       { l: 'Font', sub: Object.entries(FONTS).map(([k, v]) => ({ l: tick(S.font === k, v[0]), f: () => { S.font = k; bg(); save(); } })) }])],
   share: () => [
     { l: 'Sharing settings', f: () => { const p = $('#sh'); p.style.top = vp.getBoundingClientRect().top + 8 + 'px'; p.hidden = false; $('#pub').checked = !!meta.is_public; $('#lnk').value = link(); } },
-    { l: 'Copy link', f: () => copyText(link()) }]
+    { l: 'Copy link', f: copyLink }]
 };
 const openBar = b => { if (!S) return; const r = b.getBoundingClientRect(); menu(r.left, r.bottom + 4, MENUS[b.dataset.menu]()); barMenu = b; };
 document.querySelectorAll('[data-menu]').forEach(b => {
@@ -578,7 +659,7 @@ $('#pub').onchange = async e => {
   const v = e.target.checked;
   try { await db.setPublic(cur, v); meta.is_public = v; } catch (x) { e.target.checked = !v; lastErr = db.nice(x); st(); }
 };
-$('#cpy').onclick = async () => { try { await navigator.clipboard.writeText($('#lnk').value); $('#cpy').textContent = 'Copied'; setTimeout(() => { $('#cpy').textContent = 'Copy'; }, 1500); } catch (e) { $('#lnk').select(); } };
+$('#cpy').onclick = () => { $('#sh').hidden = true; copyLink(); };
 $('#lo').onclick = async () => { await pushNow(); await db.signOut(); location.reload(); };
 $('#li').onclick = () => showAuth(() => location.reload(), true);
 
