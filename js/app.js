@@ -1,5 +1,5 @@
 import { T, PAL, DEF, GC, SETC, FONTS, bgLoad, mk, uid } from './consts.js?v=25';
-import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames, relRemove, relShow, renameChar } from './cards.js?v=25';
+import { norm, cls, msz, paintEl as paint, ro, setOpen, pill, tocList, fixLen, lyricBubble, dropOrphans, rte, hasMore, textOf, allText, ringNames, missingNames, relRemove, relShow, renameChar, doneCount, doneBadge } from './cards.js?v=25';
 import * as db from './supa.js';
 import { showAuth } from './auth.js';
 import { initComments } from './comments.js?v=25';
@@ -61,7 +61,7 @@ async function openStory(id) {
   S = row.data && row.data.cards ? row.data : blank();
   norm(S); dropOrphans(S); S.links = S.links || []; S.px = S.px ?? 60; S.py = S.py ?? 40; S.z = S.z || 1;
   zTop = S.cards.reduce((m, c) => Math.max(m, c.z || 1), 1);
-  resetHist(); nm.value = meta.name; msg(''); bg(); render();
+  resetHist(); nm.value = meta.name; msg(''); bg(); render(); doneSync(); fitBar();
   if (!RO && me && S.by !== db.username(me)) { S.by = db.username(me); save(); } // lets the invite popup say who shared it
   if (!RO) { try { localStorage.setItem('sb:last:' + me.id, id); } catch (e) { /* ignore */ } }
   if (C) C.reload();
@@ -127,7 +127,7 @@ function setLen(c, L) { const n = fixLen(L.value); if (n) { c.len = n; save('l' 
 function build(el, c) {
   paint(el, c); const E = ed === c.id; el.classList.toggle('editing', E);
   if (c.type === 'marker') return buildMark(el, c, E);
-  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), rename: (from, to) => { if (!renameChar(S, from, to)) return build(el, c); S.cards.forEach(x => { if (['chars', 'scene', 'song', 'rel'].includes(x.type)) build(els[x.id], x); }); links(); save(); }, relChange: rc => { save('r' + rc.id); const k = S.cards.find(x => x.type === 'chars'); if (k && els[k.id] && ed !== k.id) build(els[k.id], k); }, after: (e2, c2) => { const b = e2.querySelector('.bd'); if (c2.type === 'rel' && !RO && b) b.appendChild(resizer(e2, c2)); } };
+  const o = { ex: toggleOpen, len: RO ? null : setLen, edit: !RO, check: RO ? null : x => { build(els[x.id], x); save(); }, change: own => save('ly' + own.id), close: lc => delMany([lc.id]), rename: (from, to) => { if (!renameChar(S, from, to)) return build(el, c); S.cards.forEach(x => { if (['chars', 'scene', 'song', 'rel'].includes(x.type)) build(els[x.id], x); }); links(); save(); }, relChange: rc => { save('r' + rc.id); const k = S.cards.find(x => x.type === 'chars'); if (k && els[k.id] && ed !== k.id) build(els[k.id], k); }, after: (e2, c2) => { const b = e2.querySelector('.bd'); if (c2.type === 'rel' && !RO && b) b.appendChild(resizer(e2, c2)); } };
   if (E && c.type !== 'lyric') {
     o.title = rte('tt', 'Title', c.title, false, v => { c.title = v; save('t' + c.id); });
     if (c.type === 'sketch') o.pic = drawer(c);
@@ -186,7 +186,7 @@ function sceneEd(c) {
   bub.appendChild(dd('Character', '', left.map(h => h.n), v => { const h = left.find(x => x.n === v); if (h) { c.chars.push({ n: h.n, g: h.g }); save(); rebuild(c); } },
     sel => sel.replaceWith(bform({}, true, (n, g) => { if (n) { c.chars.push({ n, g }); const k = S.cards.find(x => x.type === 'chars'); if (k && !k.list.some(h => (h.n || '').toLowerCase() === n.toLowerCase())) { k.list.push({ n, g, h: '', t: '' }); if (els[k.id]) build(els[k.id], k); } save(); } rebuild(c); }))));
   w.appendChild(bub);
-  c.segs.forEach((g, i) => { const r = mk('div', 'sg'); r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
+  c.segs.forEach((g, i) => { const r = mk('div', 'sg'); if (S.done) { const b = mk('button', 'cbx' + (g.d ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-label', 'Done'); b.setAttribute('aria-pressed', !!g.d); b.onclick = () => { g.d = !g.d; b.classList.toggle('on', g.d); b.setAttribute('aria-pressed', g.d); save(); doneHead(c); }; r.classList.add('ck'); r.appendChild(b); } r.append(fld('sh', 'Header', g.h, v => { g.h = v; }, 'h' + c.id + i), area('Notes', g.t, 3, v => { g.t = v; }, 'g' + c.id + i), rmb(() => { c.segs.splice(i, 1); save(); rebuild(c); })); w.appendChild(r); });
   w.appendChild(plus(() => { c.segs.push({ h: '', t: '' }); save(); rebuild(c, '.sh.rte'); }));
   if (c.sketch) w.appendChild(drawer(c));
   return w;
@@ -225,7 +225,17 @@ world.addEventListener('click', e => {
   const ly = e.target.closest('[data-ly]'); if (ly && D(ly.dataset.ly)) return RO ? 0 : toggleLyric(ly.dataset.ly);
   const u = document.elementFromPoint(e.clientX, e.clientY), r = u && u.closest('[data-go]'); /* a dragged card captures the pointer, so look under the cursor */ if (r && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) < 6) goTo(r.dataset.go); });
 // the contents card lists every scene and song, so it re-reads the board whenever anything is saved
-function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); }
+function tocSync() { if (!S) return; S.cards.forEach(c => { const e = c.type === 'toc' && els[c.id], b = e && e.querySelector('.bd'); if (b) b.replaceChildren(tocList(S)); }); doneSync(); }
+function doneHead(c) { // refresh the box in one card's header
+  const hd = els[c.id] && els[c.id].querySelector('.hd'); if (!hd) return; const old = hd.querySelector('.dn'); if (old) old.remove();
+  const k = S.done && doneBadge(doneCount(c.type === 'toc' ? S.cards : [c])); if (k) hd.prepend(k);
+}
+function doneSync() { // the bar in the main header, and every header box that depends on other cards
+  const box = $('#done'); if (!box || !S) return; box.hidden = !S.done; $('#tb').classList.toggle('doing', !!S.done);
+  const k = doneCount(S.cards); box.querySelector('i').style.width = k.pct + '%'; box.querySelector('b').textContent = k.pct + '%';
+  box.classList.toggle('all', !!k.n && k.d === k.n); box.querySelector('.bar').setAttribute('aria-valuenow', k.pct);
+  S.cards.forEach(c => { if (['scene', 'song', 'toc'].includes(c.type)) doneHead(c); });
+}
 /* ---------- selection, moving, clicking ---------- */
 function setSel(n) { sel.forEach(id => els[id] && els[id].classList.remove('sel')); sel = n; sel.forEach(id => els[id] && els[id].classList.add('sel')); }
 function delCard(c) { delMany([c.id]); }
@@ -600,7 +610,8 @@ $('#plus').onclick = () => {
 };
 $('#addx').onclick = () => showAdd(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') showAdd(false); });
-new ResizeObserver(() => { const small = tb.clientWidth < 1060; tb.classList.toggle('sm', small); tb.classList.toggle('xs', tb.clientWidth < 620); if (!small) showAdd(false); }).observe(tb);
+const fitBar = () => { const small = tb.clientWidth < (S && S.done ? 1240 : 1060); tb.classList.toggle('sm', small); tb.classList.toggle('xs', tb.clientWidth < 620); if (!small) showAdd(false); };
+new ResizeObserver(fitBar).observe(tb);
 
 /* ---------- File / Edit / View / Share menus ---------- */
 const link = () => `${location.origin}${location.pathname}?v=${cur}`;
@@ -633,7 +644,7 @@ const MENUS = {
     '-',
     { l: 'Delete story', danger: 1, f: deleteStory }],
   edit: () => [
-    { l: 'Add new', sub: adds() }, '-',
+    { l: 'Add new', sub: adds() }, { l: tick(S.done, 'Get \u2019er Done Mode'), f: () => { S.done = !S.done; if (ed) setEd(null); save(); render(); doneSync(); fitBar(); } }, '-',
     { l: 'Undo', f: undo }, { l: 'Redo', f: redo }, '-',
     ...(sel.size ? [{ l: 'Copy', f: () => copyItems([...sel]) }] : []), ...(getClip() ? [{ l: 'Paste', f: () => pasteItems() }] : []),
     { l: 'Select all', f: () => setSel(new Set(S.cards.map(c => c.id))) },

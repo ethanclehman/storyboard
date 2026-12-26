@@ -68,6 +68,35 @@ export function block(el, text) {
   return el;
 }
 const bl = (c, t) => block(mk('div', c), t);
+/* ---- Get 'er Done mode: section dots and • lines become checkboxes. A ticked line carries an invisible mark after its bullet,
+   so the tick stays with the line when its words are edited; a ticked section has s.d. ---- */
+const TICK = '\u2063', BUL = /^( *• )(\u2063?)/;
+export function doneCount(cards) {
+  let d = 0, n = 0;
+  cards.forEach(c => { if (c.type === 'scene' || c.type === 'song') arr(c.segs).forEach(s => {
+    if (!s.h && !s.t) return; n++; if (s.d) d++;
+    String(s.t || '').split('\n').forEach(l => { const m = BUL.exec(l); if (m) { n++; if (m[2]) d++; } });
+  }); });
+  return { d, n, pct: n ? Math.floor(d * 100 / n) : 0 };
+}
+export function doneBadge({ d, n, pct }) { // a coloured percentage, or a glowing green box with a white tick
+  if (!n) return null; const full = d === n, b = mk('span', 'dn' + (full ? ' full' : ''), full ? '' : pct + '%');
+  b.setAttribute('role', 'img'); b.setAttribute('aria-label', full ? 'Finished' : pct + '% done'); b.title = d + ' of ' + n + ' done';
+  if (full) b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'; else b.style.background = `hsl(${Math.round(pct * 1.1)} 75% 40%)`;
+  return b;
+}
+function checkbox(on, flip) {
+  const b = mk('button', 'cbx' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', !!on); b.setAttribute('aria-label', 'Done');
+  if (flip) b.onclick = e => { e.stopPropagation(); flip(); }; else b.disabled = true;
+  return b;
+}
+function tickLines(box, s, flip) { // swap each drawn bullet for a checkbox
+  const lines = String(s.t).split('\n'), at = lines.map((l, i) => BUL.test(l) ? i : -1).filter(i => i >= 0);
+  [...box.querySelectorAll('.li>.bu')].filter(u => u.textContent === '•').forEach((u, k) => {
+    const i = at[k]; if (i == null) return; const on = !!BUL.exec(lines[i])[2];
+    u.textContent = ''; u.appendChild(checkbox(on, flip && (() => { lines[i] = lines[i].replace(BUL, (m, a, t) => a + (t ? '' : TICK)); s.t = lines.join('\n'); flip(); })));
+  });
+}
 /* Editable text with live bold / italic / underline (Ctrl/Cmd + B / I / U). It is stored as the same bold/italic/underline markup the viewer renders,
    but while editing you only ever see the styled text. */
 const ser = n => {
@@ -209,11 +238,15 @@ export function timeline(S) {
 const f = n => hms(n, n >= 3600);
 export function tocList(S) {
   const { rows, total } = timeline(S), w = mk('div', 'toc');
+  const acts = new Map(); let now = null; // which scenes belong to which act
+  rows.forEach(r => { if (r.act) acts.set(now = r.c, []); else if (now) acts.get(now).push(r.c); });
   rows.forEach(({ c, act, dur, l, e }) => {
-    if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.append(mk('span', 0, c.text || 'Act'), mk('i'), mk('em', 0, f(dur))); w.appendChild(d); return; }
+    if (act) { const d = mk('div', 'ta'); d.style.setProperty('--c', col(c)); d.append(mk('span', 0, c.text || 'Act'), mk('i'), mk('em', 0, f(dur))); const k = S.done && doneBadge(doneCount(acts.get(c))); if (k) d.appendChild(k); w.appendChild(d); return; }
     const r = mk('div', 'tr'); r.dataset.go = c.id; r.style.borderLeftColor = col(c);
     { const i = mk('span', 'ico'); i.innerHTML = c.type === 'song' ? NOTE : DOT; r.appendChild(i); } // music note for songs, a dot for scenes
-    r.append(rich(mk('span', 'tn'), c.title || '\u00a0'), mk('span', 'ts', f(l))); w.appendChild(r);
+    r.append(rich(mk('span', 'tn'), c.title || '\u00a0'), mk('span', 'ts', f(l)));
+    if (S.done) { const k = doneCount([c]); if (k.n && k.d === k.n) r.appendChild(doneBadge(k)); }
+    w.appendChild(r);
   });
   if (rows.some(r => !r.act)) { const t = mk('div', 'tot'); t.append(mk('span', 0, 'Total running time'), mk('b', 0, f(total))); w.appendChild(t); }
   return w;
@@ -238,12 +271,13 @@ function bubbles(c) {
   arr(c.chars).forEach(h => w.appendChild(pill(h.n, GC[h.g] || GC.m)));
   return w.childNodes.length ? w : null;
 }
-function segs(c) {
-  const w = mk('div', 'segs');
+function segs(c, S, o) {
+  const w = mk('div', 'segs'), flip = o.check && (() => o.check(c));
   arr(c.segs).forEach(s => {
     if (!s.h && !s.t) return;
     const g = mk('div', 'sg' + (s.h ? '' : ' nh')); g.appendChild(s.h ? rt('sh', s.h) : mk('div', 'sh', '\u00a0'));
-    if (s.t) g.appendChild(wrap(bl('sn', s.t)));
+    if (s.t) { const t = bl('sn', s.t); if (S.done) tickLines(t, s, flip); g.appendChild(wrap(t)); }
+    if (S.done) { g.classList.add('ck'); g.prepend(checkbox(s.d, flip && (() => { s.d = !s.d; flip(); }))); }
     w.appendChild(g);
   });
   return w.childNodes.length ? w : null;
@@ -345,17 +379,34 @@ function follow(move, up) { // watch the pointer until it lifts
   const end = e => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); up(e); };
   addEventListener('pointermove', move, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
 }
-// drag the white part: the whole wheel turns with the pointer
+// drag the white part: the wheel glides after the pointer, and a flick lets it coast to a stop
 function relSpin(el, e) {
   const sq = el.querySelector('.rgs'), names = [...sq.querySelectorAll('.rn')], n = names.length; if (!n) return;
   const r = sq.getBoundingClientRect(), angle = m => Math.atan2(m.clientY - r.top - r.height / 2, m.clientX - r.left - r.width / 2);
-  const st = el._rel, from = st.c.rot || 0, a0 = angle(e); let on = false, rot = from;
+  const st = el._rel, glide = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let on = false, held = true, raf = 0, last = 0, speed = 0, rot = st.c.rot || 0, goal = rot, prev = angle(e), trail = [];
+  const draw = () => wheelDraw(sq, names, names.map((_, i) => -Math.PI / 2 + rot + i * 2 * Math.PI / n));
+  const stop = () => { // settle where it is now, and keep that
+    cancelAnimationFrame(raf); raf = 0; el._spin = null; el.classList.remove('spin'); sq.classList.remove('moving');
+    st.c.rot = Math.atan2(Math.sin(rot), Math.cos(rot)); if (st.o.edit && st.o.relChange) st.o.relChange(st.c);
+  };
+  const tick = t => {
+    const dt = Math.max(0, Math.min(50, t - last)); last = t;
+    if (!held) { goal += speed * dt; speed *= Math.exp(-dt / 325); } // coasting: friction
+    rot += (goal - rot) * (glide ? 1 - Math.exp(-dt / 45) : 1); draw();
+    if (!sq.isConnected || (!held && Math.abs(speed) < .00008 && Math.abs(goal - rot) < .001)) return stop();
+    raf = held && Math.abs(goal - rot) < .0005 ? 0 : requestAnimationFrame(tick); // rest while the pointer is still
+  };
+  const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
   follow(m => {
-    if (!on) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) <= 6) return; on = el._moved = true; wheelStill(el, sq); el.classList.add('spin'); }
-    rot = from + angle(m) - a0; wheelDraw(sq, names, names.map((_, i) => -Math.PI / 2 + rot + i * 2 * Math.PI / n));
-  }, () => {
-    if (!on) return; el.classList.remove('spin'); st.c.rot = Math.atan2(Math.sin(rot), Math.cos(rot));
-    if (st.o.edit && st.o.relChange) st.o.relChange(st.c); st.redo();
+    if (!on) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) <= 6) return; on = el._moved = true; wheelStill(el, sq); el.classList.add('spin'); el._spin = stop; }
+    const a = angle(m); goal += Math.atan2(Math.sin(a - prev), Math.cos(a - prev)); prev = a; // add up the turn, so it never jumps at the back of the circle
+    trail.push([performance.now(), goal]); if (trail.length > 8) trail.shift(); run();
+  }, up => {
+    if (!on || el._spin !== stop) return; held = false;
+    const now = performance.now(), from = trail.find(p => now - p[0] < 100), to = trail[trail.length - 1];
+    if (glide && up.type === 'pointerup' && from && to[0] > from[0]) speed = Math.max(-.012, Math.min(.012, (to[1] - from[1]) / (to[0] - from[0])));
+    run();
   });
 }
 const NS = 'http://www.w3.org/2000/svg', svgEl = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
@@ -403,7 +454,7 @@ function relDrag(el, e, pill) {
 function relWire(el) { // taps: a knot/line or a name opens its boxes; the ✕ removes a name; a tap anywhere else lets go
   if (el._relw) return; el._relw = 1; let d0 = null, last = null;
   el.addEventListener('pointerdown', e => {
-    d0 = [e.clientX, e.clientY]; el._moved = false;
+    d0 = [e.clientX, e.clientY]; el._moved = false; if (el._spin) el._spin(); // touching a coasting wheel catches it
     const st = el._rel; if (!st || document.body.classList.contains('cmode') || (e.pointerType !== 'touch' && e.button !== 0) || e.shiftKey || e.ctrlKey || e.metaKey) return;
     if (e.pointerType === 'touch' && !st.o.edit) return; // on phones a swipe pans the board
     const p = e.target.closest('.rn');
@@ -531,12 +582,13 @@ export function ro(el, c, S, o = {}) {
   el.classList.toggle('open', open && !sk); el.classList.toggle('nomore', !more);
   const hd = mk('div', 'hd'), bd = mk('div', 'bd'), img = cl => { if (!c.img || !/^data:image\//.test(c.img)) return null; const i = mk('img', cl); i.src = c.img; i.alt = ''; return i; };
   if (t === 'song') { const i = mk('span', 'ico'); i.innerHTML = NOTE; hd.appendChild(i); }
+  if (S.done && ['scene', 'song', 'toc'].includes(t)) { const k = doneBadge(doneCount(t === 'toc' ? S.cards : [c])); if (k) hd.prepend(k); }
   hd.appendChild(o.title || (c.title ? rt('tt', c.title) : mk('div', 'tt', '\u00a0')));
   if (o.body) bd.appendChild(o.body);
   else if (sk) bd.appendChild(o.pic || still(c));
   else {
     if (t === 'scene' || t === 'song') {
-      const b = bubbles(c), s = segs(c); if (b) bd.appendChild(wrap(b)); if (s) bd.appendChild(s);
+      const b = bubbles(c), s = segs(c, S, o); if (b) bd.appendChild(wrap(b)); if (s) bd.appendChild(s);
       if (!arr(c.segs).some(g => g.h) && !(c.sketch && c.img)) bd.classList.add('hm'); // nothing to show while collapsed
     }
     else if (t === 'context') bd.appendChild(bl('ctx', c.text || ''));
